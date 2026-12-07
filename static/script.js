@@ -1,0 +1,73 @@
+const form = document.getElementById("entry");
+if (form) {
+  const context = JSON.parse(document.getElementById("context").textContent);
+  const output = document.getElementById("results");
+  const origin = document.getElementById("origin");
+  const submit = form.querySelector("[type=submit]");
+  let revision = 0;
+  let selected = null;
+  const group = document.getElementById("sample-group");
+  function clear(keepSample = false) {
+    revision++;
+    output.replaceChildren();
+    if (!keepSample) {
+      selected = null;
+      origin.textContent = "";
+    }
+    submit.disabled = false;
+  }
+  form.addEventListener("input", event => clear(event.target.name === "model"));
+  form.addEventListener("reset", () => clear());
+  group.onchange = () => form.reset();
+  document.getElementById("sample").onclick = () => {
+    clear();
+    selected = context.samples.find(sample => sample.label === Number(group.value));
+    for (const [key, value] of Object.entries(selected.features)) form.elements[key].value = value;
+    origin.textContent = "HCV Data UCI · ID " + selected.id + " · Tập kiểm tra · Nhóm thực tế: " + context.labels[selected.label];
+  };
+  function add(parent, tag, value) {
+    const el = document.createElement(tag);
+    el.textContent = value;
+    parent.append(el);
+    return el;
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const current = ++revision;
+    output.textContent = "Đang tính điểm…";
+    submit.disabled = true;
+    const features = Object.fromEntries(new FormData(form));
+    const model = features.model;
+    delete features.model;
+    for (const key in features) if (key !== "Sex") features[key] = Number(features[key]);
+    try {
+      const response = await fetch("/api/predict", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({features,model})});
+      const data = await response.json();
+      if (current !== revision) return;
+      if (!response.ok) throw new Error(data.error || "Không thể dự đoán.");
+      output.replaceChildren();
+      if (data.outside_train.length) add(output,"p","Ngoài khoảng quan sát của tập train: " + data.outside_train.join(", "));
+      for (const row of data.results || [data]) {
+        const card = add(output,"article","");
+        add(card,"h2",context.names[row.model]);
+        add(card,"strong","Nhóm dự đoán: " + context.labels[row.label]);
+        if (selected && Object.keys(features).every(k => features[k] === selected.features[k])) {
+          add(card,"p",(row.label === selected.label ? "Đúng" : "Sai") + " so với nhãn thực tế: " + context.labels[selected.label]).className = "sample-verdict";
+        }
+        if (row.label === 0) add(card,"p","Mẫu tương đồng nhóm người hiến máu đối chứng. Kết quả không loại trừ bệnh gan hoặc nhiễm HCV.");
+        add(card,"p",row.score_type === "sigmoid_ovr" ? "Điểm sigmoid độc lập của từng lớp" : "Tỷ lệ phiếu theo lớp");
+        row.scores.forEach((score,i) => {
+          const line = add(card,"div","");
+          line.className = "pair";
+          add(line,"span",context.labels[i] + " · " + score.toFixed(3));
+          const bar = add(line,"progress","");
+          bar.max = 1; bar.value = score; bar.setAttribute("aria-label",context.labels[i]);
+        });
+      }
+    } catch (err) {
+      if (current === revision) output.textContent = err.message;
+    } finally {
+      if (current === revision) submit.disabled = false;
+    }
+  };
+}
