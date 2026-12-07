@@ -1,0 +1,6 @@
+{
+  "seed": 42,
+  "split": "stratified 80/20",
+  "ilpd_ag_ratio_median": 0.93,
+  "note": "HCV predictors are not clinically discretized."
+}
