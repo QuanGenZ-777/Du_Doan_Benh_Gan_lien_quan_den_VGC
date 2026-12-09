@@ -1,10 +1,10 @@
 function showTrainingPoints(data,model) {
   const svg=document.querySelector("#point-plot"), pick=document.querySelector("#point-id");
   const cls=document.querySelector("#ovr-class"), detail=document.querySelector("#point-detail");
-  const palette=["#32699a","#ad690e","#92568a","#22765b"];
+  const palette=colors;
   document.querySelector("#ovr-control").hidden=model!=="logistic_regression";
   document.querySelector("#point-legend").replaceChildren(...data.labels.map((label,i)=>{
-    const el=document.createElement("span");el.textContent="● "+i+" · "+label;el.style.color=palette[i];return el;
+    const el=document.createElement("span");el.textContent="● "+(i+1)+" · "+label;el.style.color=palette[i];return el;
   }));
   const rows=[...data.points].sort((a,b)=>a.id-b.id);
   pick.replaceChildren(...rows.map(p=>new Option("ID "+p.id+" · "+data.labels[p.label],p.id)));
@@ -31,8 +31,8 @@ function showTrainingPoints(data,model) {
     for(let i=0;i<=4;i++){let v=min+(max-min)*i/4;txt(x(v),283,v.toFixed(2));}
     if(knn){for(let i=0;i<=3;i++){let v=low+(high-low)*i/3;txt(60,y(v)+4,v.toFixed(1));}}
     else data.labels.forEach((s,i)=>txt(47,y(i)+4,s));
-    txt(73,17,knn?"AST (z)":"Nhãn thật");
-    txt(375,308,knn?"ALT (z)":lr?"Điểm sigmoid · "+data.labels[c]:data.root.feature+" (z)");
+    txt(73,17,knn?"AST tuần 1 (z)":"Nhãn thật");
+    txt(375,308,knn?"ALT tuần 1 (z)":lr?"Điểm sigmoid · "+data.labels[c]:data.root.feature+" (z)");
     if(!knn&&!lr)line(x(data.root.threshold),22,x(data.root.threshold),262,"#b23f2b");
     rows.forEach(r=>{
       const [cx,cy]=coords(r), el=node("circle",{cx,cy,r:4.5,fill:palette[r.label],opacity:.68});
@@ -54,8 +54,8 @@ function showTrainingPoints(data,model) {
     label.setAttribute("paint-order","stroke");label.setAttribute("stroke","white");label.setAttribute("stroke-width","3");label.setAttribute("pointer-events","none");
     const intro="Mẫu huấn luyện #"+p.id+" · nhãn gốc: "+data.labels[p.label]+". ";
     detail.textContent=intro+(knn?"ALT(z) = "+p.alt.toFixed(3)+", AST(z) = "+p.ast.toFixed(3)+".":lr?"Mẫu "+(p.label===c?"thuộc":"không thuộc")+" nhóm đang xét; điểm mô hình = "+p.scores[c].toFixed(4)+".":"Giá trị "+p.split_value.toFixed(3)+" so với ngưỡng "+data.root.threshold.toFixed(3)+" → nhánh "+(p.split_value<=data.root.threshold?"trái":"phải")+"; cây đầu tiên bỏ phiếu "+data.labels[p.tree_label]+".");
-    document.querySelector("#point-title").textContent=knn?"Tìm ba mẫu gần nhất":lr?"Điểm của từng mẫu theo nhóm đang xét":"Một ngưỡng chia tập mẫu như thế nào?";
-    document.querySelector("#point-caption").textContent=knn?"◆ Test ID "+data.sample+". Đường nối thể hiện 3 láng giềng theo 12 biến. Hai trục chỉ hiển thị ALT và AST. Các lượt bỏ phiếu: "+data.neighbors.slice(0,data.k).map(n=>"ID "+n.id+" ("+data.labels[n.label]+", d="+n.distance.toFixed(2)+")").join("; ")+".":lr?"Mỗi chấm là một mẫu train trước ROS. Điểm nằm càng xa về bên phải thì bộ phân loại OvR vừa học chấm lớp đang xét càng cao.":"Vạch đỏ là ngưỡng ở nút gốc của cây đầu tiên. Các chấm thể hiện toàn bộ train gốc khi đi qua nút này; cây được học từ bootstrap.";
+    document.querySelector("#point-title").textContent=knn?"Tìm các láng giềng gần nhất":lr?"Điểm của từng mẫu theo nhóm đang xét":"Một ngưỡng chia tập mẫu như thế nào?";
+    document.querySelector("#point-caption").textContent=knn?"◆ Test ID "+data.sample+". Đường nối thể hiện "+data.k+" láng giềng theo "+data.dimension+" biến. Hai trục chỉ hiển thị ALT và AST. Các lượt bỏ phiếu: "+data.neighbors.slice(0,data.k).map(n=>"ID "+n.id+" ("+data.labels[n.label]+", d="+n.distance.toFixed(2)+")").join("; ")+".":lr?"Mỗi chấm là một mẫu train gốc. Điểm nằm càng xa về bên phải thì bộ phân loại OvR vừa học chấm lớp đang xét càng cao.":"Vạch đỏ là ngưỡng ở nút gốc của cây đầu tiên. Các chấm thể hiện toàn bộ train gốc khi đi qua nút này; cây được học từ bootstrap.";
   }
   pick.onchange=draw;cls.onchange=draw;draw();
 }

@@ -47,17 +47,14 @@ class SamplingTests(unittest.TestCase):
             bundle = load_bundle(file)
         info = json.loads((OUT / "run_info.json").read_text(encoding="utf8"))
         self.assertEqual(bundle["info"], info)
-        research = json.loads((OUT / "imbalance.json").read_text(encoding="utf8"))
-        self.assertEqual(info["cv"], research["trials"])
-        self.assertEqual(len(info["cv"]), 14)
-        X, y, ids = prepare(pd.read_csv(DATA))
-        test = pd.Index(ids).get_indexer(info["test_csv_index"])
-        inputs = bundle["prep"].transform(X[test])
-        for row in research["comparisons"]:
-            if row["winner"]:
-                name = row["model"]
-                self.assertEqual(info["best"][name]["method"], row["method"])
-                result = metrics(y[test], bundle["models"][name].predict(inputs))
-                self.assertEqual(result, info["metrics"][name])
-                for key in result:
-                    self.assertEqual(result[key], row[key])
+        from hcv_ml.hcv_data import GROUPS,read_data
+        X,y,ids=prepare(read_data(),info["feature_order"])
+        test=pd.Index(ids).get_indexer(info["test_csv_index"])
+        self.assertEqual(len(test),277)
+        self.assertEqual(info["feature_order"],GROUPS[info["group"]])
+        self.assertFalse(set(info["test_csv_index"]) & set(sum(info["validation_csv_indices"],[])))
+        for name,model in bundle["models"].items():
+            pred=model.predict(bundle["prep"].transform(X[test]))
+            self.assertEqual(metrics(y[test],pred),info["metrics"][name])
+            trial=max((t for t in info["cv"] if t["model"]==name and t["group"]==info["group"]),key=lambda t:t["mean"])
+            self.assertEqual(trial["params"],info["best"][name]["params"])

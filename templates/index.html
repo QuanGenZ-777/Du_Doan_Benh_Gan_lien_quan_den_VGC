@@ -1,56 +1,73 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HCV Data · Nghiên cứu phân loại bệnh gan</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+<title>HCV Egyptian Patients · Nghiên cứu phân loại bệnh gan</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
 <script src="{{ url_for('static',filename='script.js') }}" defer></script></head>
-<body><header><div class="bar"><a class="brand" href="/">HCV <span>Data</span></a><nav aria-label="Điều hướng">
+<body><header><div class="bar"><a class="brand" href="/">HCV <span>Egyptian Patients</span></a><nav aria-label="Điều hướng">
 {% for path,title in [('/','Tổng quan'),('/dataset','Dữ liệu'),('/training','Huấn luyện'),('/prediction','Dự đoán'),('/evaluation','Đánh giá')] %}
 <a href="{{ path }}" {% if page==path %}aria-current="page"{% endif %}>{{ title }}</a>{% endfor %}</nav></div></header>
 <main>
-{% set groups = ['Người hiến máu','Viêm gan','Xơ hóa gan','Xơ gan'] %}
 {% if page=='/' %}
 <h1>Dự đoán bệnh gan liên quan đến viêm gan C</h1>
-<p class="intro">So sánh ba thuật toán tự lập trình trên dữ liệu người hiến máu và bệnh nhân viêm gan C của UCI.</p>
+<p class="intro">Dự đoán giai đoạn xơ hóa ban đầu ở bệnh nhân HCV Ai Cập bằng các chỉ số có đến tuần 1. Nhãn thật là giai đoạn xơ hóa gan ghi nhận khi đánh giá mô bệnh học ban đầu.</p>
 <a class="button" href="/prediction">Thử dự đoán →</a>
 <div class="stats">{% for value,label in [(data.usable,'Mẫu dùng để phân loại'),(fields|length,'Đặc trưng đầu vào'),(short|length,'Nhóm kết quả')] %}<div><strong>{{ value }}</strong>{{ label }}</div>{% endfor %}</div>
-<h2>Cách các mô hình phân loại</h2><div class="cards">
-{% for title,desc in [('KNN','Bỏ phiếu từ những mẫu gần nhất trong tập huấn luyện.'),('Logistic Regression OvR','Tính bốn điểm sigmoid, mỗi điểm ứng với một lớp.'),('Random Forest','Lấy phiếu đa số từ các cây quyết định huấn luyện trên mẫu bootstrap.')] %}
-<article><h3>{{ title }}</h3><p>{{ desc }}</p></article>{% endfor %}</div>
+<p>Trên {{ data.test }} mẫu test, Logistic Regression (OvR) đạt Accuracy {{ "%.1f"|format(100*info.metrics.logistic_regression.accuracy) }}%. Kết quả cho thấy khả năng phân biệt giai đoạn còn hạn chế.</p><h2>Cách các mô hình phân loại</h2><div class="cards">
+{% for key,desc in [('knn','Bỏ phiếu từ những mẫu gần nhất trong tập huấn luyện.'),('logistic_regression','Tính bốn điểm sigmoid, mỗi điểm ứng với một lớp.'),('random_forest','Lấy phiếu đa số từ các cây quyết định huấn luyện trên mẫu bootstrap.')] %}
+<article><h3>{{ names[key] }}</h3><p>{{ desc }}</p></article>{% endfor %}</div>
 {% elif page=='/dataset' %}
-<h1>Phân tích dữ liệu</h1><p class="intro">{{ data.raw }} mẫu ban đầu. Sau khi loại nhóm nghi ngờ, {{ data.usable }} mẫu được chia thành {{ data.train }} mẫu huấn luyện và {{ data.test }} mẫu kiểm tra.</p>
-<div class="cards"><article><h2>Phân bố nhãn gốc</h2>{% for label,count in data.counts.items() %}<p class="pair"><span>{{ {"0=Blood Donor":groups[0],"0s=suspect Blood Donor":"Người hiến máu nghi ngờ","1=Hepatitis":groups[1],"2=Fibrosis":groups[2],"3=Cirrhosis":groups[3]}.get(label,label) }}</span><b>{{ count }}</b></p>{% endfor %}</article>
-<article><h2>Giá trị thiếu</h2>{% for field,n in data.missing.items() if n %}<p class="pair"><span>{{ field }}</span><b>{{ n }}</b></p>{% endfor %}</article></div>
+<h1>Dữ liệu bệnh nhân HCV Ai Cập</h1><p class="intro"><a href="https://doi.org/10.24432/C5989V">UCI 503 · CC BY 4.0</a>. CSV có 28 thuộc tính và một nhãn. Chia {{ data.train }} mẫu huấn luyện, {{ data.test }} mẫu kiểm thử.</p>
+<div class="cards"><article><h2>Giai đoạn mô học ban đầu</h2>{% for s in stages %}<p class="pair"><span>{{ s.vi }}</span><b>{{ data.counts[s.raw|string] }}</b></p>{% endfor %}</article>
+<article><h2>Kiểm tra dữ liệu</h2><p>{{ data.missing.values()|sum }} ô thiếu · {{ data.duplicates }} dòng trùng hoàn toàn.</p><p>Giá trị 5 xuất hiện {{ data.fives['RNA 12']|int }} lần ở RNA tuần 12. Giữ nguyên CSV và loại biến theo dõi này khỏi đầu vào.</p></article></div>
+<h2>Đặc trưng và phạm vi quan sát</h2><div class="table"><table><tr><th>Cột CSV</th><th>Ý nghĩa</th><th>Min – max</th><th>Sử dụng</th></tr>{% for f,bounds in data.ranges.items() %}<tr><td>{{ f }}</td><td>{{ dictionary.get(f, 'Mức hoạt động mô học' if 'Grading' in f else 'Chỉ số theo dõi điều trị') }}</td><td>{{ bounds[0] }} – {{ bounds[1] }}</td><td>{{ 'Đầu vào' if f in fields else ('Chỉ thử ở nhóm B' if f in dictionary else ('Loại: mô bệnh học' if 'Grading' in f else 'Loại: sau tuần 1')) }}</td></tr>{% endfor %}</table></div>
+<h2>Một bản ghi trong phần học</h2><div class="table"><table><tr>{% for f in fields %}<th>{{ f }}</th>{% endfor %}</tr><tr>{% for f in fields %}<td>{{ data.sample[f] }}</td>{% endfor %}</tr></table></div>
 {% for file,title in [('boxplots','Phân bố theo lớp'),('histograms','Phân bố đặc trưng'),('correlation','Tương quan giữa các đặc trưng')] %}<h2>{{ title }}</h2><img src="/figures/{{ file }}.png" alt="{{ title }}">{% endfor %}
 {% elif page=='/prediction' %}
-<h1>Dự đoán một mẫu</h1><p class="intro">Nhập giá trị theo thang đo của CSV HCV Data. UCI xác nhận tuổi tính theo năm và chưa ghi đơn vị cho các cột xét nghiệm.</p>
-<label>Nhóm mẫu UCI<select id="sample-group">{% for s in samples %}<option value="{{ s.label }}">{{ groups[s.label] }}</option>{% endfor %}</select></label><form id="entry"><div class="actions"><button type="button" id="sample" class="secondary">Điền mẫu UCI</button><button type="reset" class="secondary">Làm mới</button></div>
-<p id="origin"></p><div class="inputs">{% for key,title in fields.items() %}<label>{{ title }}{% if key not in ['Age','Sex'] %} ({{ key }}){% endif %}
-{% if key=='Sex' %}<select name="Sex" required><option value="">Chọn giới tính</option><option value="f">Nữ (f)</option><option value="m">Nam (m)</option></select>
+<h1>Dự đoán từ kết quả xét nghiệm</h1>
+<p class="intro">Nhập {{ fields|length }} biến theo thang đo CSV. AST và ALT được ghi ở tuần 1. Trường giới tính giữ mã gốc vì tài liệu chưa ghép rõ từng số với nam hay nữ.</p>
+<label>Mẫu thử theo nhãn<select id="sample-filter"><option value="">Bất kỳ</option>{% for s in stages %}<option value="{{ s.raw }}">{{ s.vi }}</option>{% endfor %}</select></label>
+<form id="entry">
+{% if samples %}<button type="button" id="sample" class="secondary">Điền mẫu ngẫu nhiên</button>{% endif %}
+<div class="inputs">{% for key,title in fields.items() %}<label>{{ title }}{% if key not in ['Age','Sex'] %} ({{ key }}){% endif %}
+{% if key in binary %}<select name="{{ key }}" required><option value="">Chọn mã CSV</option><option value="1">Mã 1</option><option value="2">Mã 2</option></select>
 {% else %}<input type="number" name="{{ key }}" min="0" step="{{ '1' if key=='Age' else 'any' }}" {% if key=='Age' %}max="120"{% endif %} required>{% endif %}</label>{% endfor %}</div>
 <label>Thuật toán<select name="model"><option value="all">So sánh cả ba</option>{% for key,title in names.items() %}<option value="{{ key }}">{{ title }}</option>{% endfor %}</select></label>
-<button type="submit">Chạy dự đoán</button></form><section id="results" aria-live="polite"></section>
-<script type="application/json" id="context">{{ dict(samples=samples,names=names,labels=groups)|tojson }}</script>
+<p id="origin" aria-live="polite"></p>
+<div class="actions prediction-actions"><button type="submit">Chạy dự đoán</button><button type="reset" class="secondary">Làm mới</button></div>
+</form>
+<section id="results" aria-live="polite"></section>
+<script type="application/json" id="context">{{ dict(samples=samples,names=names,stages=stages)|tojson }}</script>
 {% elif page=='/training' %}
 <h1>Mô hình học như thế nào?</h1>
-<p class="intro">Chọn một thuật toán để huấn luyện trên {{ data.train }} mẫu HCV, sau đó theo dõi cách mô hình học và phân loại.</p>
-<div class="train-controls"><label for="train-model">Chọn thuật toán<select id="train-model">
-<option value="knn">KNN · Láng giềng gần nhất</option>
-<option value="logistic_regression">Logistic OvR · Từng nhóm so với phần còn lại</option>
-<option value="random_forest">Random Forest · Rừng cây quyết định</option></select></label>
+<p class="intro">Chọn một thuật toán để huấn luyện trên {{ data.train }} mẫu HCV, dùng đúng cấu hình đã lưu, tính lại trong bộ nhớ để theo dõi từng bước.</p>
+<details><summary>Kết quả thử cấu hình trên train</summary><div class="table"><table><tr><th>Thuật toán</th><th>Nhóm</th><th>Siêu tham số</th><th>CV Macro F1</th></tr>{% for t in info.cv %}<tr><td>{{ names[t.model] }}</td><td>{{ t.group }}</td><td>{{ t.params }}</td><td>{{ "%.4f"|format(t.mean) }}</td></tr>{% endfor %}</table></div></details><div class="train-controls"><label for="train-model">Chọn thuật toán<select id="train-model">
+{% for key,title in names.items() %}<option value="{{ key }}">{{ title }}</option>{% endfor %}</select></label>
 <button id="train-start">Chạy huấn luyện</button></div>
-<p id="train-question">Ba mẫu gần nhất bỏ phiếu cho nhóm nào?</p>
+<p id="train-question">Các láng giềng gần nhất chọn giai đoạn nào?</p>
 <p id="train-loading" role="status"></p><div id="train-display" hidden><section class="lesson"><h2 id="chart-title"></h2>
-<p id="train-status" role="status"></p><canvas id="train-chart" width="760" height="300" role="img"></canvas>
-<p id="train-note"></p><details><summary>Xem đoạn mã theo từng bước</summary><pre id="train-code"></pre></details></section>
+<div id="step-player">
+<div class="step-buttons" role="group" aria-label="Điều khiển mô phỏng">
+<button type="button" id="step-prev" class="secondary">Lùi</button>
+<button type="button" id="step-next">Tiếp</button>
+<button type="button" id="step-play" class="secondary">Tự chạy</button>
+<button type="button" id="step-reset" class="secondary">Từ đầu</button>
+<span id="step-position"></span>
+</div></div>
+<div class="lesson-grid"><figure class="step-figure"><svg id="train-chart" viewBox="0 0 480 310" role="img"></svg>
+<figcaption id="plot-caption"></figcaption><div id="plot-key"></div></figure>
+<div id="step-details"><h3 id="train-status" role="status"></h3><p id="step-explanation"></p><h4 id="step-heading"></h4>
+<div class="table"><table aria-labelledby="step-heading"><thead id="step-columns"></thead><tbody id="step-values"></tbody></table></div></div>
+</div><details><summary>Xem đoạn mã theo từng bước</summary><pre id="train-code"></pre></details></section>
 <p id="train-data"></p>
 <section id="point-view"><h2 id="point-title"></h2>
 <label id="ovr-control" hidden>Nhóm đang xét <select id="ovr-class">{% for name in groups %}<option value="{{ loop.index0 }}">{{ name }}</option>{% endfor %}</select></label>
 <div id="point-legend"></div><svg id="point-plot" viewBox="0 0 720 320" aria-labelledby="point-title"></svg>
 <p id="point-caption"></p><label>Chọn mẫu huấn luyện <select id="point-id"></select></label><p id="point-detail" aria-live="polite"></p></section></div>
-<script type="application/json" id="group-names">{{ groups|tojson }}</script><script defer src="/static/train_points.js"></script><script defer src="/static/training.js"></script>
+<script type="application/json" id="stage-config">{{ stages|tojson }}</script><script defer src="/static/train_points.js"></script><script defer src="/static/training_plots.js"></script><script defer src="/static/training.js"></script>
 {% else %}
-<h1>Đánh giá mô hình</h1><p class="intro">Chọn cấu hình theo macro F1 trung bình qua 5 fold trên train. Các chỉ số test dùng chung {{ data.test }} mẫu đã giữ riêng từ đầu. Kết quả test đã được xem trong nghiên cứu trước.</p>
-<div class="table"><table><thead><tr><th>Thuật toán</th><th>CV macro F1 ± SD</th><th>Test macro F1</th><th>Accuracy</th><th>Balanced accuracy</th></tr></thead><tbody>
-{% for key,m in info.metrics.items() %}<tr><td>{{ names.get(key,'Luôn chọn lớp đa số') }}</td><td>{% if key in info.best %}{{ '%.3f ± %.3f'|format(info.best[key].mean,info.best[key].std) }}{% else %}—{% endif %}</td><td>{{ '%.3f'|format(m.macro_f1) }}</td><td>{{ '%.3f'|format(m.accuracy) }}</td><td>{{ '%.3f'|format(m.balanced_accuracy) }}</td></tr>{% endfor %}</tbody></table></div>
-<h2>Ma trận nhầm lẫn</h2><p>Hàng là nhãn thật, cột là nhãn dự đoán. Theo thứ tự từ 0 đến 3: {{ groups|join(', ') }}.</p><img src="/figures/confusion.png" alt="Bốn ma trận nhầm lẫn trên tập test">
+<h1>Đánh giá mô hình</h1><p class="intro">Chọn cấu hình theo macro F1 trung bình qua 5 fold trên train. Các chỉ số test dùng chung {{ data.test }} mẫu đã giữ riêng từ đầu. Các lớp gần cân bằng. Khả năng phân biệt trên test còn thấp.</p>
+<div class="table"><table><thead><tr><th>Thuật toán</th><th>Cân bằng lớp</th><th>CV macro F1 ± SD</th><th>Test macro F1</th><th>Accuracy</th><th>Macro Precision</th><th>Macro Recall</th><th>MAE giai đoạn</th></tr></thead><tbody>
+{% for key,m in info.metrics.items() %}<tr><td>{{ names.get(key,'Luôn chọn lớp đa số') }}</td><td>{{ methods[info.best[key].method] if key in info.best else '—' }}</td><td>{% if key in info.best %}{{ '%.3f ± %.3f'|format(info.best[key].mean,info.best[key].std) }}{% else %}—{% endif %}</td><td>{{ '%.3f'|format(m.macro_f1) }}</td><td>{{ '%.3f'|format(m.accuracy) }}</td><td>{{ '%.3f'|format(m.macro_precision) }}</td><td>{{ '%.3f'|format(m.macro_recall) }}</td><td>{{ '%.3f'|format(m.stage_mae) }}</td></tr>{% endfor %}</tbody></table></div>
+<details><summary>Precision, Recall và F1 từng giai đoạn</summary><div class="table"><table><tr><th>Mô hình</th><th>Giai đoạn</th><th>Precision</th><th>Recall</th><th>F1</th></tr>{% for key,m in info.metrics.items() %}{% for i in range(4) %}<tr><td>{{ names.get(key,"Baseline") }}</td><td>{{ groups[i] }}</td>{% for metric in ["precision","recall","f1"] %}<td>{{ "%.3f"|format(m[metric][i]) }}</td>{% endfor %}</tr>{% endfor %}{% endfor %}</table></div></details><h2>Ma trận nhầm lẫn</h2><p>Hàng là nhãn thật, cột là nhãn dự đoán. Theo thứ tự từ 1 đến 4: {{ groups|join(', ') }}.</p><img src="/figures/confusion.png" alt="Bốn ma trận nhầm lẫn trên tập test">
 {% endif %}
+<section aria-label="Chú giải giai đoạn">{% for s in stages %}<span class="stage-key" style="--stage:{{ s.color }}">{{ s.vi }}</span>{% endfor %}</section>
 <aside>{{ disclaimer }} Các lớp không biểu thị một trình tự tiến triển bắt buộc.</aside></main></body></html>

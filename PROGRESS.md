@@ -1,36 +1,52 @@
-# Nhật ký triển khai
-## Kiểm kê và dữ liệu
-Working tree sạch ở 4c6676b. Bản sao .git-pre-hcv.zip tạo bằng git archive HEAD chứa toàn bộ file tracked trước chuyển đổi. Hai pipeline cũ dùng ILPD và Egyptian, dashboard nhúng dữ liệu hai đề tài. Giữ ý tưởng CART, bỏ giao diện CDN và cách điền thiếu trước split. PROJECT_SPEC.md được chép nguyên bản từ Downloads.
-CSV giải nén nguyên byte từ hcvdat0.csv. SHA-256 1b62c8453b7098b695c549b19cfe070458ce6b909f0e990b6cfce7ab3c44c273. Đối chiếu schema và số mẫu với UCI 571. Nhóm 0/0s/1/2/3 có 533/7/24/21/30 mẫu. Chỉ dùng dữ liệu gốc này.
+# Báo cáo thay đổi sang HCV Egyptian Patients
 
-## Pipeline và thực nghiệm
-- Loại 7 mẫu nghi ngờ trước split. 608 dòng khác nhau ở 12 đặc trưng, không có nhóm mâu thuẫn. Ghi bảng mô tả toàn CSV, thiếu, histogram, boxplot và tương quan. Không loại giá trị ngoài IQR.
-- Smoke test encode/fit/predict cho cả ba class. Split 486/122, mọi fold đủ 4 lớp. Fit preprocessor trong từng fold; thử 20 cấu hình, 5 fold mỗi cấu hình, seed 42. Chọn theo macro F1 trung bình. Dùng một biến đổi chung cho cả ba mô hình.
-- CLI sinh metrics, 6 hình và bundle. Macro F1 test KNN 0,5953, Logistic OvR 0,6001, Random Forest 0,6856; baseline 0,2336. Mọi ứng viên, điểm từng fold, chỉ số từng lớp và split theo chỉ số CSV gốc (bắt đầu từ 0, bỏ tiêu đề) nằm trong artifacts/run_info.json. Trường sample_csv_row của demo là số dòng file tính cả tiêu đề, bắt đầu từ 1.
-- Notebook dùng cùng các hàm EDA, tune, evaluate, save_run. nbconvert chạy hết 9 ô code trên kernel mới, lưu output. Kiểm tra điểm của cả ba mô hình trên 122 mẫu trước/sau pickle bằng array_equal.
+## Dữ liệu và nhãn
 
-## Tích hợp và kiểm thử
-- Flask lấy mô hình và metadata từ cùng một bundle, không ghi dữ liệu đầu vào. Thiếu file trả 503 kèm lệnh phục hồi. Bổ sung lỗi 400 khi giá trị hữu hạn quá lớn gây tràn phép tính.
-- WindowsApps python là alias không chạy được trong sandbox. Dùng CPython 3.15 thực trên máy, tạo .venv với system-site-packages để tận dụng NumPy 2.5.4, Pandas 3.1.1 và Matplotlib 3.11.2. pip ban đầu bị chặn mạng; đã cài Flask 3.1.3 và nbconvert 7.17.2 vào venv bằng quyền tải dependency.
-- python -m unittest discover -s tests -v đạt 12/12, gồm split/fold, trùng, scale, cột hằng, thiếu, metrics, dữ liệu đã biết, bootstrap lá thuần, save/load, web/API và artifact thiếu. node --check static/script.js thành công.
-- Edge headless qua HTTP thật ở 1100 và 375 px đều điền được mẫu UCI, trả ba kết quả và 12 thanh điểm, xóa form, không tràn ngang. Các trang còn lại và route dữ liệu đã được Flask test_client kiểm tra. Không lưu mẫu do người dùng nhập.
-- Giới hạn nguồn: UCI xác nhận tuổi tính theo năm và Sex f/m. Bảng biến chưa ghi đơn vị của mười xét nghiệm, nên form dùng giá trị theo thang CSV và ghi rõ giới hạn này. Test có 5/4/6 mẫu ở ba lớp bệnh. Chưa có kiểm định ngoài.
+Cột Baselinehistological staging ghi giai đoạn mô bệnh học ban đầu. CSV chỉ có các số 1–4. Tệp tiêu chí liệt kê năm mức F0:F4; phần tóm tắt của Nasr và cộng sự (2017) xác nhận mục tiêu đánh giá xơ hóa, nhưng chưa xác minh được từ toàn văn bảng ghép mã của CSV với METAVIR. Đồ án dùng tên theo số giai đoạn.
 
-## File bàn giao
-- Tạo PROJECT_SPEC.md (bản đặc tả được cung cấp), PLAN.md, PROGRESS.md, requirements.txt, data/hcv_data.csv, model.ipynb, hcv_data.py, app.py, templates/index.html, static/style.css, static/script.js, tests/test_hcv.py.
-- Tạo trong artifacts: hcv.pkl, descriptive.csv, correlation.csv, histograms.png, boxplots.png, correlation.png, comparison.png, confusion.png và loss.png.
-- Sửa gan_ml.py, train_and_build.py, README.md, report.md, .gitignore. Thay artifacts/metrics.csv và artifacts/run_info.json bằng kết quả HCV thật.
-- Xóa Dataset1_ILPD.csv, Dataset2_HCV_Egyptian.csv, dashboard.html, test_gan_ml.py và artifacts/models.json sau khi xác minh HCV Data. Không tìm thấy NHANES. Bản .git-pre-hcv.zip được loại khỏi Git, đã kiểm tra danh mục bằng tar -tf. Muốn xem lại bản cũ, giải nén ZIP vào một thư mục riêng. Thay đổi nằm ở working tree, không commit hoặc push.
+| Nhãn CSV | Mã mô hình | Tên tiếng Anh | Tên tiếng Việt | Tên rút gọn | Màu |
+|---:|---:|---|---|---|---|
+| 1 | 0 | Fibrosis Stage 1 | Giai đoạn xơ hóa gan 1 | Giai đoạn 1 | #2563EB |
+| 2 | 1 | Fibrosis Stage 2 | Giai đoạn xơ hóa gan 2 | Giai đoạn 2 | #CA8A04 |
+| 3 | 2 | Fibrosis Stage 3 | Giai đoạn xơ hóa gan 3 | Giai đoạn 3 | #EA580C |
+| 4 | 3 | Fibrosis Stage 4 | Giai đoạn xơ hóa gan 4 | Giai đoạn 4 | #DC2626 |
 
-Đối chiếu bổ sung: hcvdat0.csv tải từ ZIP của UCI trùng từng byte với data/hcv_data.csv. Chạy lại CLI sau notebook cho SHA-256 của run_info.json giống hệt. Test bổ sung ghi lại chính các hàng truyền vào Preprocessor.fit trong tune và so với phần train của từng fold.
-Rà soát bổ sung: đã chạy imbalance.py với 14 cấu hình × 5 fold, dùng lại split/fold đã lưu. CV chọn ROS 35% (đồng hạng 100%) cho KNN, ROS 15% cho OvR và bootstrap cân bằng hiện tại cho RF. Chi tiết từng fold ở artifacts/imbalance.json; report.md chứa metric, recall từng lớp và ma trận trước/sau. Bundle web khớp từng byte với bản sao trước nghiên cứu. 15/15 unittest đạt, gồm kiểm thử ROS, bước gradient có trọng số và ngưỡng CART biết trước. Notebook chạy hết bằng kernel mới sau khi đặt JUPYTER_CONFIG_DIR trong .venv do thư mục cấu hình mặc định thiếu quyền ghi. Bản sao trước rà soát ở .venv/pre-review.ipynb và .venv/review-backup.zip. Test đã được xem và chỉ dùng để mô tả khám phá.
-Nghiệm thu cuối: bộ kiểm thử phát hiện số cấu hình thực tế là 14 (4+5+5), không phải 15 như từng báo cáo. Đã đối chiếu và sửa số đếm, giữ nguyên toàn bộ 70 lượt đánh giá. KNN ROS 35%, OvR ROS 15%, RF Balanced Bootstrap. Lưu kết quả gốc ở artifacts/initial. CLI tái tạo artifact. Notebook chạy 11 ô code trên kernel mới và đối chiếu run_info. 16/16 unittest đạt, gồm kiểm tra dự đoán bundle trên cả 122 mẫu test với metrics và nghiên cứu. Edge 1100/375 px kiểm tra bốn trang, mẫu UCI, ba kết quả, 12 thanh điểm và làm mới. Flask cổng 5000 đã tải đúng ba cấu hình. Đã tạo STUDY_GUIDE.md với 30 câu hỏi và đáp án. Chưa có kiểm định ngoài hoặc xác nhận đơn vị đầy đủ.
+## Phạm vi thay đổi so với bản lưu trước chuyển đổi
 
-## Minh họa UCI theo nhóm và huấn luyện từ bundle
-Nút ngay trước thay đổi chọn ngẫu nhiên từ test nên không có ID mặc định. Mẫu cố định trong dataset.sample của hai bundle là ID 602, dòng CSV 603, Train, 3=Cirrhosis. Đối chiếu cùng 12 thuộc tính: 59,m,31,86.3,5.4,95.4,117,1.57,3.51,60.5,53.6,68.5. KNN và RF cùng điểm [0,0,0,1] ở hai phiên bản; OvR ban đầu [0.004968,0.000291,0.001085,0.998484], hiện tại [0.002658,0.000043,0.000121,0.999766]. Mẫu 602 chỉ là mốc lịch sử.
-Bốn mẫu minh họa mới là dòng test có ID nhỏ nhất, đủ 12 trường gốc trong mỗi nhóm: 1, 553, 568, 588. Đã đối chiếu CSV, danh sách test và API; sửa giá trị sẽ xóa căn cứ đối chiếu. Mục Huấn luyện đứng trước Dự đoán, phát lại ba quy trình bằng số mẫu KNN, loss OvR, số lá mỗi cây RF từ bundle. Không chạy fit, không ghi artifact. 4 Flask WebTests đạt; Edge headless 1100/375 px đã chạy cả bốn nhóm, bỏ đối chiếu sau sửa và ba sơ đồ tới bước cuối. Flask cổng 5000 đã tải lại.
-Trang Huấn luyện phát hoạt ảnh khoảng 10 giây với đoạn Python tô sáng tương ứng. KNN dùng khoảng cách 12 chiều tới mẫu test ID 1; Logistic dùng loss lưu sẵn, đạt ngưỡng minh họa ở vòng 742; RF hiển thị ba tầng đầu cây số 1 và phiếu của 100 cây. Các sơ đồ phát lại từ bundle, không ghi mô hình.
-Cập nhật tiếp theo: POST /api/training?model=... đọc CSV và huấn luyện thật thuật toán được chọn. Kiểm tra 486 dòng train, KNN 873 dòng sau ROS, OvR 618 dòng và dừng ở vòng 742, RF 100 cây. SHA-256 bundle dự đoán giữ nguyên qua ba lượt chạy.
-Trang huấn luyện có biểu đồ tương tác cho 486 ID train gốc. KNN hiển thị ALT/AST và nối 3 láng giềng thật theo khoảng cách 12 biến; Logistic cho chọn một lớp OvR và xem điểm sigmoid theo nhãn thật; RF thể hiện ngưỡng tại nút gốc và nhánh của từng mẫu. Đã đối chiếu ID và nhãn từ CSV cho cả ba API.
-Chỉnh giao diện phục vụ trình bày: mỗi thuật toán có câu hỏi dẫn nhập, hoạt ảnh đặt trước biểu đồ khám phá, mã Python mở theo nhu cầu. Thống nhất tên nhóm tiếng Việt và font hệ thống hỗ trợ dấu. Kiểm tra 5 route trả 200, 16/16 unittest đạt.
-Đã gom các module Python dùng chung vào hcv_ml/. Flask, CLI, notebook và tests dùng cùng package. Kiểm tra tải bundle ban đầu từ ZIP và bundle triển khai sau đổi đường dẫn. Lệnh python imbalance.py được giữ làm điểm vào tương thích.
+- Đã sửa phần dữ liệu, mô hình và thí nghiệm trong `hcv_ml/hcv_data.py`, `hcv_ml/gan_ml.py`, `hcv_ml/imbalance.py`, `imbalance.py`, `train_and_build.py` và `model.ipynb`.
+- Đã cập nhật Flask, biểu mẫu, nhãn, mô phỏng từng bước và hiển thị kết quả trong `app.py`, `templates/index.html`, `static/script.js`, `static/training.js`, `static/training_plots.js` và `static/train_points.js`.
+- Đã sửa `tests/test_hcv.py`, `tests/test_imbalance.py`, `README.md`, `PROJECT_SPEC.md`, `PLAN.md`, `STUDY_GUIDE.md`, `report.md` và `PROGRESS.md`.
+- Giữ nguyên `static/style.css`, `requirements.txt`, `hcv_ml/bundle.py`, `hcv_ml/__init__.py`, `.gitignore`. Bản sao trước chuyển đổi nằm ở `archive/pre_egyptian.zip`.
+- Thêm `data/HCV-Egy-Data.csv` và `data/Discretization-Criteria.csv`. Kết quả riêng trong `artifacts/egyptian/` gồm bundle, metadata, bảng điểm, thống kê mô tả, tương quan, biểu đồ phân phối, loss và ma trận nhầm lẫn. Flask chỉ đọc bundle từ thư mục phiên bản mới.
+- Ba bản nộp mới trong `Tai_lieu_bao_cao/` có tên kết thúc bằng `HCV_Egyptian` (PowerPoint, Word báo cáo và Word sổ tay). Đã dọn các bản Office cũ, CSV cũ và các artifact cũ khỏi thư mục làm việc. Bản lưu trước chuyển đổi vẫn chứa các tệp lịch sử.
+
+## Quyết định thực nghiệm
+
+Mốc thông tin là tuần 1. Nhóm A dùng Age, Gender, BMI, WBC, RBC, HGB, Plat, AST 1, ALT 1 và RNA Base. Nhóm B thêm Fever, Nausea/Vomiting, Headache, Diarrhea, Fatigue & generalized bone ache, Jaundice và Epigastric pain. Loại Baseline histological Grading vì cần thông tin mô học, cùng ALT4, ALT 12, ALT 24, ALT 36, ALT 48, ALT after 24 w, RNA 4, RNA 12, RNA EOT và RNA EF vì đến sau thời điểm dự đoán. Baselinehistological staging là nhãn đích.
+
+Tỷ lệ lớp đông nhất so với ít nhất là 362/332 ≈ 1,09. Trong bản cũ, ROS 35% hoặc 15% đặt số mẫu tối thiểu của mỗi lớp bằng tỷ lệ tương ứng của lớp đông nhất, bằng cách lấy lặp mẫu huấn luyện nếu thiếu. Trong tập mới, ngay cả lớp ít nhất cũng đã vượt cả hai mốc. Ba thuật toán học trên phân bố gốc. Random Forest lấy bootstrap riêng cho mỗi cây.
+
+Với seed 42, giữ riêng 277 mẫu kiểm thử và dùng 1.108 mẫu cho CV phân tầng 5 fold. Trong mỗi fold, học tham số tiền xử lý từ phần học của fold. Thử 44 cặp nhóm biến và cấu hình (220 lượt fit). Trung bình Macro F1 của cấu hình tốt nhất từng họ đạt 0,2510 ở A và 0,2552 ở B. Theo ngưỡng chênh lệch 0,01, chọn A cho cả ba thuật toán.
+
+| Mô hình | Cấu hình chốt | Đúng / 277 | Accuracy | Macro F1 |
+|---|---|---:|---:|---:|
+| Luôn chọn Giai đoạn 4 | Lớp đông nhất trên train | 72 | 25,99% | 0,1032 |
+| KNN | 9 láng giềng, phiếu đều | 56 | 20,22% | 0,2017 |
+| Logistic Regression (OvR) | Tốc độ học 0,1, 600 vòng, L2 bằng 0,01 | 78 | 28,16% | 0,2609 |
+| Random Forest | 40 cây, độ sâu 8, thử 4 biến/nút, tối thiểu 4 mẫu để chia và 2 mẫu/lá | 66 | 23,83% | 0,2368 |
+
+## Kiểm tra và giới hạn
+
+- Đã chạy huấn luyện bằng script, thực thi notebook và chạy 17 kiểm thử. Flask phục vụ năm trang với phiên bản `uci503-week1-v1`. Demo đúng dùng dòng CSV 864, demo sai dùng dòng 1318. Cả ba dự đoán Giai đoạn 4 cho hai dòng, nhãn thực lần lượt là 4 và 3.
+- Đã xuất và kiểm tra bố cục 17 slide, 11 trang báo cáo và 12 trang sổ tay bằng Office. Mỗi slide có ghi chú thuyết trình. Sổ tay có 50 câu hỏi phản biện.
+- Logistic Regression (OvR) đúng hơn mốc so sánh 6 mẫu và chỉ nhận đúng 4/67 mẫu Giai đoạn 1. Một lần chia test chưa đủ kết luận chênh lệch có ý nghĩa. Chưa có tập bệnh nhân độc lập để kiểm định.
+- Nguồn chưa xác nhận đầy đủ các đơn vị, chiều ánh xạ mã 1/2 cho giới tính và triệu chứng, hay ý nghĩa lâm sàng của các giá trị RNA bằng 5 lặp lại. Giữ mã gốc và ghi nhận giới hạn. Các điểm do ứng dụng trả về chưa được hiệu chỉnh thành xác suất lâm sàng.
+
+## Mã hóa và thống nhất tên nhãn
+
+Cấu hình dùng chung trong `hcv_ml/labels.py` định nghĩa nhãn CSV, mã NumPy, tên Việt, tên Anh, tên rút gọn và màu. Dữ liệu nguồn giữ nguyên. API dự đoán trả riêng `model_code`, `label` (nhãn CSV), `label_text` và `scores` theo thứ tự giai đoạn 1–4.
+
+- Mã nguồn đã sửa: `hcv_ml/hcv_data.py`, `app.py`, `train_and_build.py`, `templates/index.html`, `static/script.js`, `static/training.js`, `static/train_points.js`, `static/style.css`, `tests/test_hcv.py`. Thêm `hcv_ml/labels.py`. Phần vẽ trong `static/training_plots.js` nhận bảng màu và tên qua dữ liệu chung.
+- Tài liệu đã sửa: `model.ipynb`, `README.md`, `report.md`, `STUDY_GUIDE.md`, `PROJECT_SPEC.md`, `PROGRESS.md`. Hai tài liệu Word cập nhật nhãn và bản PowerPoint dùng bố cục nhóm đã chỉnh hiện nằm trong [thư mục báo cáo](Tai_lieu_bao_cao/).
+- Notebook đã chạy lại và xuất bộ kết quả trong `artifacts/egyptian/`: `hcv.pkl`, `run_info.json`, `metrics.csv`, `descriptive.csv`, `correlation.csv`, `confusion.png`, `boxplots.png`, `histograms.png`, `correlation.png`, `comparison.png`, `loss.png`.
+- 19 kiểm thử đạt. Kiểm tra riêng thứ tự điểm và tính lại ma trận nhầm lẫn từ 277 mẫu test cho cả ba mô hình. Chrome đã chạy cả bốn bộ lọc, đối chiếu nhãn thật với dự đoán, kiểm tra thứ tự thanh điểm và xác nhận mã 2 hiển thị thành Giai đoạn xơ hóa gan 3. Office đã mở và xuất 17 slide, 12 trang báo cáo và 13 trang sổ tay.

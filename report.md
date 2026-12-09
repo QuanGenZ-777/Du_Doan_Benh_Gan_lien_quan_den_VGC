@@ -1,99 +1,56 @@
-# Dự đoán bệnh gan liên quan đến viêm gan C bằng Machine Learning
+# Kết quả thực nghiệm HCV Egyptian Patients
 
-## Câu hỏi nghiên cứu
+## Dữ liệu và cách chọn cấu hình
 
-Với 12 biến nhân khẩu và xét nghiệm, thuật toán nào phân biệt tốt nhất bốn nhóm của HCV Data khi mỗi nhóm có cùng trọng số đánh giá? Có 533 người hiến máu trong 608 mẫu đủ điều kiện. Một bộ phân loại luôn chọn nhóm này có thể đạt accuracy cao dù bỏ sót toàn bộ mẫu bệnh. Vì vậy tiêu chí lựa chọn được cố định là macro F1 trung bình trên validation.
+UCI 503 gồm 1.385 dòng, không trùng nguyên dòng và không ô trống. Bốn lớp có 336/332/355/362 mẫu. Học 1.108 dòng và test 277 dòng. Không dùng ROS hay bootstrap cân bằng. Trong CV, nhóm 10 biến đạt 0,2510, nhóm 17 biến đạt 0,2552 theo trung bình điểm thắng của ba họ. Chọn nhóm 10 biến theo biên 0,01 đã đặt trong train_and_build.py.
 
-## Nguồn và phân tích dữ liệu
+## Kiểm định chéo
 
-CSV gốc có 615 bản ghi, một chỉ số dòng, Category và 12 đầu vào. Loại 7 mẫu nghi ngờ theo thiết kế. Không có dòng trùng bộ đặc trưng hoặc nhãn mâu thuẫn. Tuổi từ 19–77, trung vị 47 năm. Trên toàn CSV, 26 dòng có ít nhất một ô thiếu. ALP thiếu 18, CHOL thiếu 10, ALB, ALT và PROT mỗi biến thiếu 1. Cặp ALB–PROT có tương quan Pearson khoảng 0,557. Giá trị ALB từ 14,9 đến 82,2, có 27 điểm ngoài hàng rào 1,5 IQR. Giữ các giá trị này do độ lớn riêng lẻ chưa chứng minh lỗi ghi nhận. Histogram, boxplot theo nhóm, bảng mô tả và ma trận tương quan lưu trong artifacts.
+|Mô hình|Cấu hình|5 fold Macro F1|Trung bình ± SD|
+|---|---|---|---|
+|knn|{'k': 9, 'weighted': False}|0.2763, 0.2615, 0.2728, 0.1981, 0.3249|0.2667 ± 0.0406|
+|logistic_regression|{'rate': 0.1, 'iterations': 600, 'l2': 0.01}|0.2310, 0.2600, 0.2725, 0.2185, 0.2580|0.2480 ± 0.0200|
+|random_forest|{'n_estimators': 40, 'max_depth': 8, 'min_samples_leaf': 2, 'min_samples_split': 4, 'max_features': 4}|0.2429, 0.2682, 0.2213, 0.2298, 0.2286|0.2382 ± 0.0165|
 
-| Mã | Nhóm | Train | Test |
-|---|---|---:|---:|
-| 0 | Người hiến máu | 426 | 107 |
-| 1 | Viêm gan | 19 | 5 |
-| 2 | Xơ hóa gan | 17 | 4 |
-| 3 | Xơ gan | 24 | 6 |
+## Kiểm thử
 
-## Phương pháp
+|Mô hình|Accuracy|Macro P|Macro R|Macro F1|Weighted F1|MAE|Trong ±1|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|baseline|0.2599|0.0650|0.2500|0.1032|0.1072|1.4657|0.5162|
+|knn|0.2022|0.2021|0.2035|0.2017|0.2008|1.3466|0.5740|
+|logistic_regression|0.2816|0.2572|0.2783|0.2609|0.2631|1.2022|0.6390|
+|random_forest|0.2383|0.2422|0.2368|0.2368|0.2377|1.3285|0.6029|
 
-Giữ thứ tự Age, Sex, ALB, ALP, ALT, AST, BIL, CHE, CHOL, CREA, GGT, PROT. Bỏ ID, mã hóa f=0, m=1. Dùng seed 42 để chia phân tầng theo lớp rồi chia 5 fold trên 486 mẫu train. Mỗi fold học median, mode cho Sex, mean và độ lệch chuẩn trên phần fit. Dùng z-score cho cả ba thuật toán để chia sẻ pipeline, phép biến đổi đơn điệu này bảo toàn thứ tự giá trị khi CART duyệt ngưỡng. Thiết kế giữ sẵn cả 12 đặc trưng, không lọc biến hay outlier theo biểu đồ toàn bộ dataset.
+OvR đạt điểm test cao nhất nhưng chỉ đúng hơn baseline 6/277 dòng. Recall thấp nhất ở Giai đoạn 1 (4/67). Không có kiểm định khẳng định chênh lệch có ý nghĩa. Bảng dưới là precision / recall / F1, tính riêng từng lớp.
 
-- **KNN** xếp hạng theo khoảng cách Euclid, thử k=3,5,7,9 và hai kiểu bỏ phiếu. Nếu có láng giềng trùng khớp, chúng quyết định phiếu có trọng số. Điểm là phần phiếu của từng lớp.
-- **Logistic OvR** fit bốn bài toán nhị phân bằng gradient descent, dùng tổng BCE, thêm L2=0,001 vào trọng số. Thử các cặp (learning rate, số vòng) là (0,01; 500), (0,05; 1000), (0,1; 2000), với và không cân bằng trọng số. Mỗi điểm sigmoid được tính độc lập.
-- **Random Forest** dùng CART tối ưu giảm Gini, lấy ba đặc trưng ngẫu nhiên ở từng nút. Thử các bộ (số cây, độ sâu, kích thước lá tối thiểu) là (20,3,5), (50,5,3), (100,8,1), với bootstrap đều hoặc bootstrap theo tần suất lớp nghịch đảo. Mỗi cây bỏ một phiếu; lớp nhỏ nhất thắng nếu hòa.
-- Đánh giá 20 cấu hình qua 100 lượt fit trên fold. Thử tập ứng viên ghép sẵn để giới hạn thời gian, vì vậy chưa tách riêng được tác động của từng siêu tham số. Chốt cấu hình bằng CV rồi fit lại trên toàn bộ train. Test được dùng ở bước đánh giá cuối.
+|Mô hình|Giai đoạn 1|Giai đoạn 2|Giai đoạn 3|Giai đoạn 4|
+|---|---|---|---|---|
+|baseline|0.000 / 0.000 / 0.000|0.000 / 0.000 / 0.000|0.000 / 0.000 / 0.000|0.260 / 1.000 / 0.413|
+|knn|0.205 / 0.254 / 0.227|0.235 / 0.239 / 0.237|0.152 / 0.141 / 0.146|0.217 / 0.181 / 0.197|
+|logistic_regression|0.129 / 0.060 / 0.082|0.313 / 0.313 / 0.313|0.278 / 0.282 / 0.280|0.308 / 0.458 / 0.369|
+|random_forest|0.160 / 0.179 / 0.169|0.312 / 0.224 / 0.261|0.209 / 0.197 / 0.203|0.287 / 0.347 / 0.314|
 
-## Kết quả thực nghiệm ban đầu
+![Ma trận nhầm lẫn](artifacts/egyptian/confusion.png)
 
-| Mô hình | CV macro F1 ± SD | Accuracy test | Macro precision | Macro recall / balanced accuracy | Macro F1 | Weighted F1 |
-|---|---:|---:|---:|---:|---:|---:|
-| Lớp đa số | — | 0,8770 | 0,2193 | 0,2500 | 0,2336 | 0,8196 |
-| KNN | 0,5488 ± 0,1256 | 0,9262 | 0,8096 | 0,5292 | 0,5953 | 0,9099 |
-| Logistic OvR | 0,6242 ± 0,0534 | 0,9426 | 0,6198 | 0,6000 | 0,6001 | 0,9229 |
-| Random Forest | 0,6794 ± 0,0464 | 0,9508 | 0,8325 | 0,6750 | 0,6856 | 0,9404 |
+Các nhãn gần cân bằng nhưng độ phân biệt ở mốc tuần 1 còn thấp. Thống kê và tương quan toàn bộ CSV chỉ dùng mô tả sau khi chốt. Chưa có kiểm định ngoài nguồn. Gói học, các thống kê và SHA-256 nhất quán với artifacts/egyptian/run_info.json.
 
-CV chọn KNN k=3 theo khoảng cách, Logistic rate=0,1 với 2000 vòng và trọng số đều, Random Forest 100 cây sâu tối đa 8 với lá tối thiểu 1 và bootstrap cân bằng. Random Forest đứng đầu theo CV và cũng có macro F1 test cao nhất. Logistic nhận đúng 2/5 mẫu viêm gan nhưng bỏ sót cả 4 mẫu xơ hóa. KNN có độ lệch chuẩn CV lớn nhất (0,1256).
+## Mã hóa và thống nhất tên nhãn
 
-![Ma trận nhầm lẫn, hàng thật và cột dự đoán](artifacts/initial/confusion.png)
+Cột Baselinehistological staging ghi giai đoạn mô bệnh học ban đầu. CSV chỉ có các số 1–4. Tệp tiêu chí liệt kê năm mức F0:F4; phần tóm tắt của Nasr và cộng sự (2017) xác nhận mục tiêu đánh giá xơ hóa, nhưng chưa xác minh được từ toàn văn bảng ghép mã của CSV với METAVIR. Đồ án dùng tên theo số giai đoạn. [Bộ dữ liệu và tệp tiêu chí của UCI](https://doi.org/10.24432/C5989V) · [Tóm tắt bài nghiên cứu gốc](https://doi.org/10.1109/ICENCO.2017.8289800)
 
-Random Forest nhận đúng 107/107 người hiến máu, 1/5 viêm gan, 2/4 xơ hóa và 6/6 xơ gan. Trong bốn mẫu viêm gan bị nhầm, hai mẫu được xếp vào xơ hóa, một vào nhóm hiến máu và một vào xơ gan. Chênh lệch giữa macro F1 và weighted F1 phản ánh ảnh hưởng lớn của lớp 0. Chi tiết precision, recall, F1 và support từng lớp của mọi mô hình nằm trong notebook và run_info.json.
+| Nhãn CSV | Mã mô hình | Tên tiếng Anh | Tên tiếng Việt | Tên rút gọn | Màu |
+|---:|---:|---|---|---|---|
+| 1 | 0 | Fibrosis Stage 1 | Giai đoạn xơ hóa gan 1 | Giai đoạn 1 | #2563EB |
+| 2 | 1 | Fibrosis Stage 2 | Giai đoạn xơ hóa gan 2 | Giai đoạn 2 | #CA8A04 |
+| 3 | 2 | Fibrosis Stage 3 | Giai đoạn xơ hóa gan 3 | Giai đoạn 3 | #EA580C |
+| 4 | 3 | Fibrosis Stage 4 | Giai đoạn xơ hóa gan 4 | Giai đoạn 4 | #DC2626 |
 
-## Demo, hạn chế và kết luận
+Mã 0 đại diện cho giai đoạn đầu tiên trong CSV. Màu chỉ giúp phân biệt các lớp. Điểm thứ ba trong mảng thuộc giai đoạn 3.
 
-Flask đọc bundle nội bộ, dùng chính preprocessor và mô hình đã đánh giá. Demo có tổng quan, phân tích dữ liệu, form dự đoán và trang đánh giá. Nút điền mẫu chọn theo nhóm, dùng dòng test đủ thuộc tính có ID nhỏ nhất trong nhóm. Trang hiển thị nguồn, ID, nhãn gốc và đối chiếu từng dự đoán tới khi người dùng sửa đầu vào. API cảnh báo đầu vào ngoài khoảng quan sát. KNN/RF hiển thị tỷ lệ phiếu, Logistic hiển thị điểm sigmoid. Các điểm chưa được hiệu chuẩn thành xác suất bệnh.
-
-Kết quả ủng hộ lựa chọn Random Forest cho thực nghiệm này. Test chỉ có 15 mẫu bệnh và một phân hoạch duy nhất; riêng nhóm xơ hóa, một mẫu thay đổi làm recall thay đổi 25 điểm phần trăm. Chưa có kiểm định ngoài. Bước nghiên cứu tiếp theo có thể đánh giá độ ổn định qua nhiều lần chia phân tầng và kiểm định độc lập trước khi suy rộng. Nhãn 0 không loại trừ bệnh hoặc nhiễm HCV. Các lớp không biểu thị một chuỗi tiến triển bắt buộc.
-
-## Tài liệu tham khảo
-
-- Lichtinghagen R., Klawonn F., Hoffmann G. (2020). HCV Data, UCI Machine Learning Repository. [Dataset và bảng biến](https://archive.ics.uci.edu/dataset/571/hcv+data).
-- Hoffmann G., Bietenbeck A., Lichtinghagen R., Klawonn F. (2018). Using machine learning techniques to generate laboratory diagnostic pathways—a case study. [Journal of Laboratory and Precision Medicine](https://jlpm.amegroups.org/article/view/4401/html).
-
-
-## Thực nghiệm khám phá về mất cân bằng
-Giữ nguyên 486 mẫu train, 122 mẫu test và năm fold theo chỉ số CSV lưu trước đó. Cố định siêu tham số của ba mô hình đang dùng. Fit bộ điền thiếu và chuẩn hóa trên dữ liệu train gốc của từng fold, sau đó mới lấy thêm mẫu có hoàn lại bằng NumPy. Tỷ lệ 0,15/0,35/1,0 là số mẫu đích tối thiểu của từng lớp so với lớp đông nhất. Seed lấy mẫu bằng 42 cộng số thứ tự fold (từ 0).
-### Kết quả validation
-| Mô hình | Phương pháp | Macro F1 ± SD | Recall viêm gan TB | Recall xơ hóa TB |
-|---|---|---:|---:|---:|
-| knn | original | 0.5488 ± 0.1256 | 0.050 | 0.417 |
-| knn | ros_0.15 | 0.6054 ± 0.1486 | 0.317 | 0.350 |
-| knn | ros_0.35 | 0.6056 ± 0.1481 | 0.317 | 0.350 |
-| knn | ros_1.0 | 0.6056 ± 0.1481 | 0.317 | 0.350 |
-| logistic_regression | original | 0.6242 ± 0.0534 | 0.317 | 0.300 |
-| logistic_regression | ros_0.15 | 0.6734 ± 0.0725 | 0.467 | 0.533 |
-| logistic_regression | ros_0.35 | 0.6564 ± 0.0756 | 0.483 | 0.533 |
-| logistic_regression | ros_1.0 | 0.5885 ± 0.0757 | 0.583 | 0.467 |
-| logistic_regression | class_weight | 0.5897 ± 0.0773 | 0.583 | 0.467 |
-| random_forest | original | 0.5771 ± 0.0621 | 0.217 | 0.283 |
-| random_forest | ros_0.15 | 0.6293 ± 0.0735 | 0.267 | 0.467 |
-| random_forest | ros_0.35 | 0.6557 ± 0.1087 | 0.267 | 0.550 |
-| random_forest | ros_1.0 | 0.6174 ± 0.0604 | 0.217 | 0.417 |
-| random_forest | balanced_bootstrap | 0.6794 ± 0.0464 | 0.483 | 0.417 |
-
-### So sánh trên test đã xem
-| Mô hình | Phương pháp | Accuracy | Macro P | Macro R | Macro F1 | Recall lớp 0 / 1 / 2 / 3 |
-|---|---|---:|---:|---:|---:|---|
-| knn | original | 0.9262 | 0.8096 | 0.5292 | 0.5953 | 1.000 / 0.200 / 0.250 / 0.667 |
-| knn | ros_0.35 | 0.9016 | 0.5741 | 0.5222 | 0.5373 | 0.972 / 0.200 / 0.250 / 0.667 |
-| logistic_regression | original | 0.9426 | 0.6198 | 0.6000 | 0.6001 | 1.000 / 0.400 / 0.000 / 1.000 |
-| logistic_regression | ros_0.15 | 0.9426 | 0.8243 | 0.6208 | 0.6649 | 1.000 / 0.400 / 0.250 / 0.833 |
-| random_forest | original | 0.9344 | 0.8201 | 0.5708 | 0.6182 | 1.000 / 0.200 / 0.250 / 0.833 |
-| random_forest | balanced_bootstrap | 0.9508 | 0.8325 | 0.6750 | 0.6856 | 1.000 / 0.200 / 0.500 / 1.000 |
-
-Ma trận nhầm lẫn dưới đây ghi từng hàng theo lớp thật 0–3 và từng cột theo lớp dự đoán 0–3.
-
-- knn (original): [[107, 0, 0, 0], [3, 1, 0, 1], [3, 0, 1, 0], [1, 1, 0, 4]]
-- knn (ros_0.35): [[104, 3, 0, 0], [3, 1, 0, 1], [1, 1, 1, 1], [0, 1, 1, 4]]
-- logistic_regression (original): [[107, 0, 0, 0], [2, 2, 0, 1], [3, 1, 0, 0], [0, 0, 0, 6]]
-- logistic_regression (ros_0.15): [[107, 0, 0, 0], [2, 2, 0, 1], [2, 1, 1, 0], [0, 1, 0, 5]]
-- random_forest (original): [[107, 0, 0, 0], [2, 1, 1, 1], [3, 0, 1, 0], [1, 0, 0, 5]]
-- random_forest (balanced_bootstrap): [[107, 0, 0, 0], [1, 1, 2, 1], [2, 0, 2, 0], [0, 0, 0, 6]]
-
-### Diễn giải và quyết định triển khai
-Train có 426 mẫu hiến máu nhưng chỉ 19 viêm gan và 17 xơ hóa. Khi tách năm fold, mỗi validation chỉ có 3–4 mẫu của mỗi nhóm hiếm. Một mẫu đổi nhãn dự đoán đủ làm recall của nhóm đổi 25–33 điểm phần trăm. ROS lặp lại bệnh nhân sẵn có: trong KNN các bản sao có thể chiếm nhiều vị trí trong k láng giềng; với OvR chúng tăng đóng góp của một số mẫu vào gradient. RF đang triển khai vốn đã dùng bootstrap cân bằng. Bỏ cân bằng làm macro F1 CV giảm từ 0,6794 xuống 0,5771. Trên test, bootstrap cân bằng vẫn nhầm 2/5 ca viêm gan sang xơ hóa, nên mất cân bằng chỉ giải thích một phần sai số.
-Ứng viên đứng đầu CV của KNN là ROS 35%, của Logistic là ROS 15%. RF với bootstrap cân bằng tiếp tục đứng đầu cả ba họ mô hình. Ở giai đoạn nghiên cứu, bundle ban đầu được giữ làm mốc so sánh. Khi nghiệm thu, mỗi họ dùng cấu hình có macro F1 CV cao nhất. KNN đồng hạng ở 35% và 100%, chọn 35% để lưu ít bản sao hơn. Quyết định này vẫn áp dụng dù macro F1 test của KNN giảm. Logistic dùng ROS 15%, RF dùng Balanced Bootstrap. Tham số khác giữ như lần đầu. Không thực hiện kiểm định chênh lệch giữa các mô hình. Kết quả trên cùng 122 mẫu test đã được xem ở lần trước chỉ mang tính khám phá. SD mô tả biến thiên giữa fold; các fold dùng chung nhiều mẫu train nên SD không chứng minh ý nghĩa thống kê.
-### Rà soát thuật toán và đơn vị
-KNN dùng Euclid, bỏ phiếu theo 1/d và xử lý riêng khoảng cách 0. Logistic dùng bốn cột BCE, gradient trọng số chuẩn hóa theo tổng trọng số và L2 chỉ trên w. CART chọn gain Gini có trọng số kích thước nhánh, lưu số đếm lớp ở lá; RF lấy lại mẫu, chọn căn bậc hai số biến tại từng nút và bỏ phiếu đa số. Cả bốn phần đều dùng mã Python/NumPy trong hcv_ml/gan_ml.py. Metrics dùng hàng thật, cột dự đoán và cho điểm 0 khi mẫu số bằng 0.
-UCI ghi Age theo năm, Sex mã f/m. Bài Hoffmann và cộng sự mô tả phép đo và thiết bị cho sáu xét nghiệm trên một quần thể nghiên cứu; chưa xác lập được bảng đơn vị tương ứng cho toàn bộ mười cột xét nghiệm trong CSV bàn giao. Giữ cảnh báo nhập theo thang CSV. [UCI HCV Data](https://archive.ics.uci.edu/dataset/571/hcv+data) · [Bài báo gốc](https://jlpm.amegroups.org/article/view/4401/html).
-Đối chiếu danh mục nghiệm thu: artifact có 14 cấu hình mất cân bằng thực tế (4 KNN + 5 OvR + 5 RF), tương ứng 70 lượt fit theo fold. Con số 15 ghi ở giai đoạn trước là lỗi đếm. Đã bảo toàn tất cả kết quả hiện có; không tạo thêm cấu hình sau khi chốt.
+- **Label (Nhãn phân loại)**. Giá trị đích của một mẫu. Nhãn CSV của dòng 1318 là 3.
+- **Class (Lớp phân loại)**. Nhóm mà mô hình có thể chọn. Có bốn lớp giai đoạn xơ hóa gan.
+- **Label Encoding (Mã hóa nhãn)**. Đổi nhãn CSV sang chỉ số dùng trong NumPy. Nhãn gốc 3 thành mã 2.
+- **Label Mapping (Ánh xạ nhãn)**. Bảng nối nhãn gốc, mã mô hình và tên hiển thị. Cùng một dòng ánh xạ dùng cho cả ba thuật toán.
+- **Label Decoding (Giải mã nhãn)**. Tra mã dự đoán để lấy lại giai đoạn. Mã 2 hiển thị Giai đoạn xơ hóa gan 3.
+- **Standardization (Chuẩn hóa thang đo)**. Trừ trung bình rồi chia độ lệch chuẩn của đặc trưng. Chỉ áp dụng cho X; y giữ mã nguyên 0–3.
+- **Histological Staging (Phân giai đoạn mô bệnh học)**. Đánh giá giai đoạn trên mẫu mô. CSV ghi kết quả ban đầu làm nhãn đối chiếu.

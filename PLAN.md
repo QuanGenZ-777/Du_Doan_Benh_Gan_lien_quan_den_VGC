@@ -1,13 +1,10 @@
-﻿# Kế hoạch nghiệm thu
-- [x] Kiểm kê Git, sao lưu, đối chiếu đặc tả và xác minh CSV.
-- [x] Dọn dữ liệu cũ, EDA và kiểm tra trùng / nhãn mâu thuẫn.
-- [x] Chia tập phân tầng, tiền xử lý theo fold và kiểm thử.
-- [x] KNN, Logistic OvR, cây quyết định và Random Forest.
-- [x] CV, huấn luyện cuối, đánh giá và lưu artifact.
-- [x] Notebook thực nghiệm với kernel sạch.
-- [x] Backend, demo và kiểm thử tích hợp.
-- [x] Đối chiếu kết quả, tài liệu và bàn giao.
+# Trình tự tái lập thí nghiệm
 
-- [x] Rà soát thuật toán, đối chiếu UCI và bài gốc, so sánh ROS từng fold với trọng số lớp và bootstrap cân bằng. Lưu bảng kết quả trong report.md.
-- [x] Chốt cấu hình từng họ bằng CV, đóng băng kết quả ban đầu, tái tạo artifact, đồng bộ web và tài liệu bảo vệ.
-- [x] Đếm trực tiếp trials trong artifact: 14 cấu hình, 70 lượt đánh giá fold.
+1. Đọc nguồn UCI, đối chiếu tiêu chí rời rạc hóa với CSV nguyên bản.
+2. Kiểm tra 29 cột, nhãn, ô trống, dòng trùng, min/max, số 0 và số 5. Chốt mốc tuần 1.
+3. Chia phân tầng và thử hai nhóm biến trên 5 fold train. Chốt nhóm và tham số trước khi đo test.
+4. Fit lại ba mô hình, tạo artifact, đối chiếu API và chạy tất cả kiểm thử.
+5. Chạy notebook từ đầu, thao tác từng chức năng trên trình duyệt, chụp kết quả thật.
+6. Đối chiếu các số liệu trong PowerPoint và hai tài liệu Word với run_info.json; render từng trang.
+
+Xem PROGRESS.md để tra những gì đã hoàn thành và các giới hạn còn lại.

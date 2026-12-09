@@ -22,3 +22,25 @@ h2{line-height:1.32}
 #train-data,#train-note,#point-caption{color:#425a54}
 :focus-visible{outline:3px solid #a66522;outline-offset:3px}
 @media(max-width:650px){.train-controls{gap:8px}.train-controls button{width:100%}.lesson,#point-view{padding:12px}}
+.step-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.prediction-actions{justify-content:flex-start;flex-wrap:wrap}
+#origin:empty{display:none}
+#step-position{margin-inline-start:auto;color:#365b54;font-variant-numeric:tabular-nums}
+#step-details .table{padding:0 10px;margin-bottom:1rem}
+#step-details td{font-variant-numeric:tabular-nums}
+#train-chart{display:block}
+.lesson-grid{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:clamp(14px,2vw,26px);align-items:start;margin:22px 0}
+.step-figure{min-width:0;margin:0;border:1px solid #cedbd7;border-radius:8px;overflow:hidden}
+#train-chart{width:100%;height:auto;background-color:#fbfdfc;background-image:linear-gradient(#e7eeeb 1px,transparent 1px),linear-gradient(90deg,#e7eeeb 1px,transparent 1px);background-size:20px 20px}
+.step-figure figcaption{padding:12px 14px 5px;color:#3c544e;font-size:.92rem}
+#plot-key{display:flex;gap:5px 14px;flex-wrap:wrap;padding:8px 14px 14px;font-size:.84rem}
+#plot-key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--class-color);margin-right:5px}
+#step-details{min-width:0}
+#step-details #train-status{margin:0;padding:0;background:transparent;font-size:1.24rem}
+#step-details h4{margin:1rem 0 .35rem}
+#step-details .table{max-height:265px}
+#step-details th{position:sticky;top:0;background:white}
+#step-details th,#step-details td{padding:6px;font-size:.9rem}
+@media(max-width:780px){.lesson-grid{grid-template-columns:minmax(0,1fr)}}
+
+.stage-key{display:inline-flex;align-items:center;gap:.4em;margin:.5em 1em .5em 0}.stage-key::before{content:"";width:.8em;height:.8em;border-radius:50%;background:var(--stage)}

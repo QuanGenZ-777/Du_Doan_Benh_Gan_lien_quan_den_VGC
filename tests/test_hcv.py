@@ -10,7 +10,7 @@ import pandas as pd
 from hcv_ml.bundle import load_bundle
 from app import create_app
 from hcv_ml.gan_ml import KNN, LogisticOvR, RandomForest
-from hcv_ml.hcv_data import DATA, OUT, FEATURES, SEX, prepare, split, folds, Preprocessor, metrics
+from hcv_ml.hcv_data import DATA, OUT, FEATURES, TARGET, read_data, prepare, split, folds, Preprocessor, metrics
 
 
 class PipelineTests(unittest.TestCase):
@@ -33,12 +33,15 @@ class PipelineTests(unittest.TestCase):
         raw = pd.read_csv(DATA).iloc[:3].copy()
         repeated = pd.concat([raw, raw]).reset_index(drop=True)
         self.assertEqual(len(prepare(repeated)[0]), 3)
-        repeated.loc[3, "Category"] = "1=Hepatitis"
+        repeated.loc[3, TARGET] = 5
         with self.assertRaises(ValueError):
             prepare(repeated)
-        raw.loc[0, "Sex"] = "unknown"
+        raw.loc[0, "Gender"] = 9
         with self.assertRaises(ValueError):
             prepare(raw)
+        full = read_data()
+        self.assertEqual(full.shape,(1385,29))
+        self.assertEqual(full[TARGET].value_counts().sort_index().tolist(),[336,332,355,362])
 
     def test_train_only_scaler(self):
         prep = Preprocessor().fit(np.array([[1.,1,4],[3,1,4],[np.nan,0,4]]))
@@ -68,7 +71,7 @@ class PipelineTests(unittest.TestCase):
             return original_fit(prep, rows)
 
         with patch("train_and_build.GRID", {"knn":[{"k":3}]}), patch.object(Preprocessor, "fit", record_fit):
-            tune(X[tr], y[tr], partitions)
+            tune(X[tr], y[tr], partitions, FEATURES)
         self.assertEqual(len(observed), len(partitions))
         for rows, (a, _) in zip(observed, partitions):
             np.testing.assert_array_equal(rows, X[tr[a]])
@@ -120,8 +123,8 @@ class WebTests(unittest.TestCase):
     def test_predictions_match_pipeline(self):
         with (OUT/"hcv.pkl").open("rb") as f:
             bundle = load_bundle(f)
-        row = dict(self.sample, Sex=SEX[self.sample["Sex"]])
-        X = bundle["prep"].transform(np.array([[row[k] for k in FEATURES]]))
+        row = self.sample
+        X = bundle["prep"].transform(np.array([[row[k] for k in bundle["info"]["feature_order"]]]))
         all_results = self.post().json["results"]
         self.assertEqual(len(all_results), 3)
         for answer in all_results:
@@ -129,19 +132,66 @@ class WebTests(unittest.TestCase):
             individual = self.post(name).json
             np.testing.assert_array_equal(individual["scores"], bundle["models"][name].predict_proba(X)[0])
             self.assertEqual(answer["scores"], individual["scores"])
-            self.assertEqual(individual["label"], np.argmax(individual["scores"]))
+            self.assertEqual(individual["label"], 1+np.argmax(individual["scores"]))
         self.assertIn("Age", self.post(Age=100).json["outside_train"])
 
+    def test_stage_mapping_and_preprocessing(self):
+        from hcv_ml.labels import ENCODE, DECODE, STAGES
+        from hcv_ml.hcv_data import read_data, prepare, TARGET
+        frame = read_data()
+        _, y, ids = prepare(frame)
+        self.assertEqual(ENCODE, {1:0, 2:1, 3:2, 4:3})
+        np.testing.assert_array_equal([DECODE[i] for i in y], frame.loc[ids,TARGET])
+        self.assertEqual(self.client.get("/api/models").json["stages"], STAGES)
+        for stage in STAGES:
+            self.assertEqual(DECODE[stage["code"]], stage["raw"])
+            self.assertEqual(stage["vi"], f"Giai đoạn xơ hóa gan {stage['raw']}")
+
+    def test_scores_confusion_and_decoding_all_test_samples(self):
+        from hcv_ml.hcv_data import read_data, TARGET
+        from hcv_ml.labels import STAGES
+        with (OUT/"hcv.pkl").open("rb") as f:
+            bundle = load_bundle(f)
+        info = bundle["info"]
+        rows = read_data().loc[info["test_csv_index"]]
+        X = bundle["prep"].transform(rows[info["feature_order"]].to_numpy())
+        for key, model in bundle["models"].items():
+            scores = model.predict_proba(X)
+            codes = model.predict(X)
+            np.testing.assert_array_equal(codes, scores.argmax(axis=1))
+            cm = [[int(((rows[TARGET].to_numpy()==s["raw"]) & (codes==t["code"])).sum())
+                   for t in STAGES] for s in STAGES]
+            self.assertEqual(cm, info["metrics"][key]["confusion_matrix"])
+            for stage in STAGES:
+                i = np.flatnonzero(codes==stage["code"])[0]
+                answer = self.post(key, **rows.iloc[i][info["feature_order"]].to_dict()).json
+                self.assertEqual((answer["model_code"],answer["label"],answer["label_text"]),
+                                 (stage["code"],stage["raw"],stage["vi"]))
+                np.testing.assert_allclose(answer["scores"],scores[i])
+
     def test_reject_invalid(self):
-        for changes in [dict(Sex="x"),dict(Sex=[]),dict(Age=121),dict(Age=2.2),
-                        dict(ALB=True),dict(AST=-1),dict(GGT=float("inf")),
-                        dict(CHOL=float("nan")),dict(ALP=None),dict(PROT=""),dict(extra=1),
-                        dict(ALB=1e308)]:
+        for changes in [dict(Gender="x"),dict(Gender=[]),dict(Gender=3),dict(Age=121),dict(Age=2.2),
+                        dict(BMI=True),dict(WBC=-1),dict(Plat=float("inf")),
+                        dict(RBC=float("nan")),dict(HGB=None),dict(BMI=""),dict(extra=1),
+                        dict(BMI=1e308)]:
             self.assertEqual(self.post(**changes).status_code, 400)
         for model in ("",[],None):
             self.assertEqual(self.post(model).status_code, 400)
         for payload in ({"model":"knn","features":{}},[],{}):
             self.assertEqual(self.client.post("/api/predict",json=payload).status_code, 400)
+
+    def test_training_trace(self):
+        for model in ("knn","logistic_regression","random_forest"):
+            response=self.client.post("/api/training?model="+model)
+            self.assertEqual(response.status_code,200)
+            trace=response.json
+            self.assertEqual(trace["fit_size"],1108)
+            if model=="knn":
+                self.assertEqual(trace["k"],9)
+                self.assertEqual(len(trace["knn_scores"]),4)
+            if model=="random_forest":
+                self.assertEqual(len(trace["votes"]),40)
+        self.assertEqual(self.client.get("/api/models").json["version"],"uci503-week1-v1")
 
     def test_missing_artifact(self):
         with tempfile.TemporaryDirectory() as d:

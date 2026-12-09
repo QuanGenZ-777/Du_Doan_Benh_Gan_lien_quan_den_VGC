@@ -2,13 +2,13 @@ const start = document.querySelector("#train-start");
 const select = document.querySelector("#train-model");
 const panel = document.querySelector("#train-display");
 const loading = document.querySelector("#train-loading");
-const questions = {knn:"Ba mẫu gần nhất bỏ phiếu cho nhóm nào?", logistic_regression:"Sai số thay đổi thế nào khi mô hình cập nhật trọng số?", random_forest:"Từ một lần chia nhánh, cả rừng đưa ra kết quả ra sao?"};
+const questions = {knn:"Các mẫu gần nhất bỏ phiếu cho nhóm nào?", logistic_regression:"Sai số thay đổi thế nào khi mô hình cập nhật trọng số?", random_forest:"Từ một lần chia nhánh, cả rừng đưa ra kết quả ra sao?"};
 const statusText = document.querySelector("#train-status");
-const note = document.querySelector("#train-note");
 const source = document.querySelector("#train-code");
 const canvas = document.querySelector("#train-chart");
-const ctx = canvas.getContext("2d");
-const colors = ["#32699a","#ba751c","#92568a","#22765b"];
+
+const stages = JSON.parse(document.querySelector("#stage-config").textContent);
+const colors = stages.map(s => s.color);
 const snippets = {
   knn:["self.X, self.y = self.training_data(X, y)",
        "distance = np.linalg.norm(self.X - row, axis=1)",
@@ -27,103 +27,136 @@ const snippets = {
        "self.trees.append(self.grow(X[sample], y[sample], 0, rng))",
        "votes = [[self.tree_vote(tree, row) for tree in self.trees] for row in self.inputs(X)]"]
 };
-function line(x,y,u,v,color="#798e91") {
-  ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
-}
-function dot(x,y,r,color) {
-  ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();
-}
-function text(x,y,value) {
-  ctx.fillStyle="#173a40";ctx.font="17px sans-serif";ctx.textAlign="center";ctx.fillText(value,x,y);
-}
 function highlight(index,msg) {
   [...source.children].forEach((el,i)=>el.classList.toggle("active",index===i));
   statusText.textContent=msg;
 }
-function drawKnn(data,t) {
-  const n=data.neighbors, target=n[data.k-1].distance;
-  const scale=112/Math.max(n.at(-1).distance,0.001);
-  const radius=target*Math.min(1,Math.max(0,(t-.15)/.55));
-  const active=t<.15?0:t<.45?1:t<.75?2:t<.88?3:4;
-  ctx.strokeStyle="#418383";ctx.setLineDash([5,4]);ctx.beginPath();
-  ctx.arc(350,142,radius*scale,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
-  n.forEach((v,i)=>{
-    const angle=2.4*i, x=350+scale*v.distance*Math.cos(angle), y=142+scale*v.distance*Math.sin(angle);
-    if(i<data.k && v.distance<=radius && active>=1)line(350,142,x,y);
-    dot(x,y,8,colors[v.label]);
-  });
-  dot(350,142,5,"#162b30");
-  data.labels.forEach((label,i)=>{dot(40+i*175,278,7,colors[i]);text(104+i*175,284,label);});
-  const count=n.slice(0,data.k).filter(v=>v.distance<=radius).length;
-  highlight(active,t===1?"Kết thúc bỏ phiếu · "+data.labels[data.knn_scores.indexOf(Math.max(...data.knn_scores))]:
-    "Mẫu test ID "+data.sample+" · đã tìm thấy "+count+"/"+data.k+" láng giềng");
-  note.textContent="Hiển thị 12 láng giềng gần nhất. Bán kính là khoảng cách Euclid thật trong 12 chiều; góc đặt điểm chỉ để dễ nhìn.";
+const number = (value, digits = 3) => value.toLocaleString("vi-VN", {
+  minimumFractionDigits: digits, maximumFractionDigits: digits
+});
+const sum = values => values.reduce((total, value) => total + value, 0);
+const best = values => values.indexOf(Math.max(...values));
+
+function knnSteps(data) {
+  const nearest = data.neighbors.slice(0, data.k);
+  const exact = nearest.some(n => n.distance === 0);
+  const weight = n => !data.weighted ? 1 : exact ? Number(n.distance === 0) : 1 / n.distance;
+  const distances = data.neighbors.map(n => [n.id,data.labels[n.label],number(n.distance)]);
+  return [
+    {title:"Lưu các mẫu huấn luyện", code:0, body:"KNN lưu đặc trưng đã chuẩn hóa và nhãn của "+data.fit_size+" dòng huấn luyện gốc. Mẫu test chỉ được đưa vào ở bước kế tiếp.",
+      columns:["Nhóm","Số mẫu train gốc"], rows:data.labels.map((label,i)=>[label,data.counts[i]]),
+      draw:()=>plotSamples(data)},
+    {title:"Tính khoảng cách Euclid",code:1,body:"Với mẫu test ID "+data.sample+", tính d = √Σ(xⱼ − uⱼ)² tới từng dòng đã lưu. Bảng hiển thị 12 dòng gần nhất theo khoảng cách tăng dần.",
+      columns:["ID train","Nhãn thật","Khoảng cách d"],rows:distances,draw:()=>plotNeighbors(data,false)},
+    {title:"Chọn "+data.k+" láng giềng",code:2,body:"Giữ "+data.k+" dòng đầu sau khi sắp xếp. Trên hình, bán kính là khoảng cách thật, còn góc đặt điểm chỉ giúp tách các điểm để dễ nhìn.",
+      columns:["ID train","Nhãn thật","Khoảng cách d"],rows:distances.slice(0,data.k),draw:()=>plotNeighbors(data,true)},
+    {title:"Tính trọng số từng phiếu",code:3,body:!data.weighted?"Cấu hình được chọn bỏ phiếu đều: mỗi láng giềng góp một phiếu.":exact?"Có khoảng cách bằng 0 nên chỉ những láng giềng trùng mẫu được bỏ phiếu.":"Mỗi láng giềng góp 1/d cho nhãn của nó. Mẫu càng gần thì trọng số càng lớn.",
+      columns:["ID train","Nhãn","Trọng số"],rows:nearest.map(n=>[n.id,data.labels[n.label],number(weight(n))]),draw:()=>plotBars("Mỗi láng giềng góp bao nhiêu?",nearest.map(n=>"#"+n.id),nearest.map(weight),nearest.map(n=>colors[n.label]),"Độ dài thanh biểu thị trọng số của từng láng giềng.",undefined,3)},
+    {title:"Cộng phiếu và chọn nhãn",code:4,body:"Chia tổng trọng số của mỗi lớp cho tổng mọi trọng số. Mẫu "+data.sample+" được xếp vào nhóm "+data.labels[best(data.knn_scores)]+".",
+      columns:["Lớp","Tổng trọng số","Tỷ lệ phiếu"],rows:data.labels.map((label,i)=>[label,number(sum(nearest.filter(n=>n.label===i).map(weight))),number(data.knn_scores[i])]),draw:()=>plotBars("Tỷ lệ phiếu sau khi cộng",data.labels,data.knn_scores.map(v=>100*v),colors,"Mẫu #"+data.sample+" → "+data.labels[best(data.knn_scores)],100,1,"%")}
+  ];
 }
-function drawLoss(data,t,stop) {
-  const progress=Math.max(0,(t-.13)/.87);
-  const epoch=Math.min(stop,Math.floor(progress*stop));
-  const x=i=>70+(i/(stop-1))*630, y=v=>245-200*v/data.loss[0];
-  line(70,40,70,245);line(70,245,705,245);
-  text(40,25,"Sai số");text(36,50,data.loss[0].toFixed(2));text(40,246,"0");
-  text(72,272,"1");text(692,272,stop);text(385,275,"Vòng lặp");
-  ctx.beginPath();ctx.strokeStyle="#198465";
-  for(let i=0;i<epoch;i++){if(i===0)ctx.moveTo(x(i),y(data.loss[i]));else ctx.lineTo(x(i),y(data.loss[i]));}ctx.stroke();
-  if(epoch)dot(x(epoch-1),y(data.loss[epoch-1]),5,"#198465");
-  highlight(!progress?0:t===1?5:1+Math.floor(progress*20)%5,
-    epoch?"Vòng "+epoch+" · loss "+data.loss[epoch-1].toFixed(5)+(t===1?(data.converged?" · đạt tiêu chí hội tụ":" · hết số vòng"):""):"Khởi tạo trọng số và bias");
-  note.textContent="Đường đi xuống nghĩa là sai số huấn luyện giảm. Dừng khi sai số thay đổi dưới 0,0001 trong 10 vòng liên tiếp.";
-}
-function drawForest(data,t) {
-  function branch(node,x,y,dx,depth) {
-    dot(x,y,8,node.children?"#4480aa":"#478777");text(x,y-12,node.text);
-    if(node.children && t>=(depth+1)*.13) node.children.forEach((child,i)=>{
-      const next=x+(i?dx:-dx);
-      line(x,y+8,next,y+45);branch(child,next,y+60,dx/2,depth+1);
-    });
+
+function logisticSteps(data) {
+  const columns=["Bộ phân loại","Trọng số AST","Hệ số chặn b","Điểm mẫu #"+data.example_id];
+  const steps=[{title:"Khởi tạo bốn bộ phân loại",code:0,
+    body:"Mỗi bộ học cách phân biệt một lớp với ba lớp còn lại. W và b bắt đầu bằng 0 nên cả bốn điểm sigmoid đều bằng 0,5. Mẫu train #"+data.example_id+" có nhãn thật là "+data.labels[data.example_label]+".",
+    columns,rows:data.labels.map(label=>[label,"0","0","0,500"]),draw:()=>plotLogistic(data,0,[0.5,0.5,0.5,0.5])},
+    {title:"Tính sai số trước lần cập nhật đầu tiên",code:3,
+      body:"Ở vòng 1, điểm sigmoid p bằng 0,5 cho mỗi lớp. Nhãn nhị phân t bằng 1 ở lớp thật của mẫu. Hiệu p − t của từng dòng góp vào gradient trên toàn tập. Loss trước lần cập nhật đầu là "+number(data.loss[0],5)+".",
+      columns:["Bộ phân loại","Nhãn t","Điểm p","Sai số p − t"],
+      rows:data.labels.map((label,i)=>[label,Number(i===data.example_label),"0,500",number(0.5-Number(i===data.example_label))]),draw:()=>plotLogistic(data,1,[0.5,0.5,0.5,0.5],true)}];
+  for(const snapshot of data.checkpoints){
+    const epoch=snapshot.epoch, last=epoch===data.loss.length;
+    steps.push({title:"Sau vòng cập nhật "+epoch,code:4,
+      body:"Mất mát trước cập nhật: "+number(data.loss[epoch-1],5)+". Bảng ghi trọng số, hệ số chặn và điểm sigmoid sau cập nhật. "+
+        (last?(data.converged?"Demo dừng sau 10 vòng liên tiếp có mức thay đổi loss dưới 0,0001.":"Đã chạy hết số vòng cấu hình.")+" Mẫu được xếp vào nhóm "+data.labels[best(snapshot.scores)]+".":"Tốc độ học "+number(data.rate,1)+", hệ số phạt L2 "+number(data.l2)+"."),
+      columns,rows:data.labels.map((label,i)=>[label,number(snapshot.ast[i],4),number(snapshot.bias[i],4),number(snapshot.scores[i],4)]),draw:()=>plotLogistic(data,epoch,snapshot.scores)});
   }
-  branch(data.tree,365,40,167,0);
-  const count=Math.min(data.votes.length,Math.floor(Math.max(0,(t-.36)/.54)*data.votes.length));
-  for(let i=0;i<count;i++){
-    const x=42+(i%50)*13.5,y=196+Math.floor(i/50)*15;
-    dot(x,y,4.8,t>=.9?colors[data.votes[i]]:"#4c8494");
-  }
-  text(370,248,count+" / "+data.votes.length+" cây");
-  const votes=data.labels.map((_,i)=>data.votes.filter(v=>v===i).length);
-  if(t>=.9)text(370,279,data.labels.map((label,i)=>label+" "+votes[i]).join("   ·   "));
-  highlight(t<.13?0:t<.26?1:t<.36?2:t<.9?3:4,
-    t<.36?"Cây đầu tiên · tách các nhánh theo ngưỡng Gini":t<.9?"Thêm từng cây vào rừng":"Tổng hợp phiếu của rừng cho mẫu test ID "+data.sample);
-  note.textContent="Ba tầng đầu của cây số 1, ngưỡng theo dữ liệu chuẩn hóa. Nhánh trái ≤ ngưỡng, nhánh phải > ngưỡng. Mỗi chấm bên dưới là một cây thật.";
+  return steps;
 }
-let generation=0,frame=0;
+
+function forestSteps(data) {
+  const root=data.root;
+  const counts=root.left_counts.map((n,i)=>n+root.right_counts[i]);
+  const gini=a=>1-sum(a.map(n=>(n/sum(a))**2));
+  const splitGini=(sum(root.left_counts)*gini(root.left_counts)+sum(root.right_counts)*gini(root.right_counts))/sum(counts);
+  const steps=[{title:"Lấy mẫu có hoàn lại cho cây đầu tiên",code:0,
+    body:"Cây đầu tiên học từ "+sum(counts)+" lượt rút. Mỗi dòng huấn luyện có cùng xác suất được rút. Cột cuối cho biết số lượt thực tế, gồm cả các dòng lặp.",
+    columns:["Nhóm","Mẫu train gốc","Lượt rút của cây 1"],rows:data.labels.map((l,i)=>[l,data.counts[i],counts[i]]),
+    draw:()=>plotBootstrap(data,counts)},
+    {title:"Chọn ngưỡng chia ở gốc",code:1,body:"Trong các biến và ngưỡng đã thử ở gốc, cây chọn "+data.tree.text+" (thang chuẩn hóa). Gini trước chia là "+number(gini(counts))+", Gini trung bình có trọng số sau chia là "+number(splitGini)+".",
+      columns:["Nhóm","Lượt bên trái","Lượt bên phải"],rows:data.labels.map((l,i)=>[l,root.left_counts[i],root.right_counts[i]]),draw:()=>plotSplit(data)},
+    {title:"Theo nhánh của cây đầu tiên",code:2,body:"Với mẫu test ID "+data.sample+", "+root.feature+" chuẩn hóa bằng "+number(root.query_value)+". Mẫu đi sang "+(root.query_value<=root.threshold?"trái":"phải")+" ở gốc. Sau khi đi hết đường đến lá, cây này chọn "+data.labels[data.votes[0]]+".",
+      columns:["Biến ở gốc","Ngưỡng","Giá trị của mẫu"],rows:[[root.feature,number(root.threshold,4),number(root.query_value,4)]],draw:()=>plotPath(data)}];
+  for(const n of [...new Set([1,Math.ceil(data.votes.length/2),data.votes.length])]){
+    const votes=data.votes.slice(0,n), totals=data.labels.map((_,i)=>votes.filter(v=>v===i).length);
+    steps.push({title:"Tổng hợp "+n+"/"+data.votes.length+" phiếu",code:4,body:"Mỗi cây góp một phiếu cho lớp nó chọn. "+(n===data.votes.length?"Kết quả cuối: ":"Lớp đang dẫn đầu: ")+data.labels[best(totals)]+".",
+      columns:["Nhóm","Số cây chọn","Tỷ lệ phiếu"],rows:data.labels.map((l,i)=>[l,totals[i],number(totals[i]/n)]),
+      draw:()=>plotVotes(data,votes,totals)});
+  }
+  return steps;
+}
+
+const previous=document.querySelector("#step-prev"), next=document.querySelector("#step-next");
+const play=document.querySelector("#step-play"), reset=document.querySelector("#step-reset");
+let steps=[], current=0, timer=null, generation=0;
+function stopPlayback(){
+  clearInterval(timer);timer=null;play.textContent="Tự chạy";
+}
+function tableRow(values,tag){
+  const row=document.createElement("tr");
+  for(const value of values){const cell=document.createElement(tag);cell.textContent=value;row.append(cell);}
+  return row;
+}
+function renderStep(){
+  const step=steps[current];
+  if(current===steps.length-1)stopPlayback();
+  previous.disabled=current===0;next.disabled=current===steps.length-1;
+  document.querySelector("#step-position").textContent="Bước "+(current+1)+" / "+steps.length;
+  highlight(step.code,step.title);
+  canvas.replaceChildren();step.draw();
+  canvas.setAttribute("aria-label",step.title+". "+step.body);
+  document.querySelector("#step-heading").textContent="Bảng tính";
+  document.querySelector("#step-explanation").textContent=step.body;
+  document.querySelector("#step-columns").replaceChildren(tableRow(step.columns,"th"));
+  document.querySelector("#step-values").replaceChildren(...step.rows.map(row=>tableRow(row,"td")));
+}
+previous.onclick=()=>{stopPlayback();current--;renderStep();};
+next.onclick=()=>{stopPlayback();current++;renderStep();};
+reset.onclick=()=>{stopPlayback();current=0;renderStep();};
+play.onclick=()=>{
+  if(timer!==null){stopPlayback();return;}
+  if(current===steps.length-1){current=0;renderStep();}
+  play.textContent="Tạm dừng";
+  timer=setInterval(()=>{current++;renderStep();},2400);
+};
 select.onchange=()=>{
+  stopPlayback();generation++;
   document.querySelector("#train-question").textContent=questions[select.value];
-  loading.textContent="";generation++;cancelAnimationFrame(frame);panel.hidden=true;start.disabled=false;statusText.textContent="";
+  loading.textContent="";panel.hidden=true;start.disabled=false;
 };
 start.onclick=async()=>{
-  const token=++generation;
-  panel.hidden=true;start.disabled=true;loading.textContent="Đang đọc CSV, tiền xử lý và huấn luyện trên tập Train…";
+  stopPlayback();
+  const token=++generation, model=select.value;
+  panel.hidden=true;start.disabled=true;loading.textContent="Đang huấn luyện trên dữ liệu HCV…";
   try{
-    const response=await fetch("/api/training?model="+encodeURIComponent(select.value), {method:"POST"});if(!response.ok)throw Error();
+    const response=await fetch("/api/training?model="+encodeURIComponent(model),{method:"POST"});
+    if(!response.ok)throw Error();
     const data=await response.json();if(token!==generation)return;
-    data.labels = JSON.parse(document.querySelector("#group-names").textContent);
-    const model=select.value, stop=data.loss?.length;
-    source.replaceChildren(...snippets[model].map(line=>{const el=document.createElement("code");el.textContent=line;return el;}));
-    const title={knn:"Tìm k láng giềng gần nhất",logistic_regression:"Sai số qua từng vòng học",random_forest:"Từ một cây đến cả rừng"}[model];
-    document.querySelector("#chart-title").textContent=title;canvas.setAttribute("aria-label",title);
-    loading.textContent="";panel.hidden=false;
+    data.labels=stages.map(s => s.short);
+    steps={knn:knnSteps,logistic_regression:logisticSteps,random_forest:forestSteps}[model](data);
+    current=0;
+    const lines=snippets[model].slice();
+    if(model==="knn" && !data.weighted)lines[3]="weights = np.ones(len(d))";
+    source.replaceChildren(...lines.map(line=>{const el=document.createElement("code");el.textContent=line;return el;}));
+    document.querySelector("#chart-title").textContent=select.selectedOptions[0].text;
     showTrainingPoints(data,model);
-    document.querySelector("#train-data").textContent="Từ "+data.train+" mẫu huấn luyện ban đầu, thuật toán dùng "+data.fit_size+" dòng sau xử lý.";
-    const begin=performance.now();
-    let previous=-100;
-    function animate(now){
-      if(token!==generation)return;
-      const t=Math.min(1,(now-begin)/10000);
-      if(now-previous>=50 || t===1){
-        previous=now;ctx.clearRect(0,0,canvas.width,canvas.height);
-        if(model==="knn")drawKnn(data,t);else if(model==="logistic_regression")drawLoss(data,t,stop);else drawForest(data,t);
-      }
-      if(t<1)frame=requestAnimationFrame(animate);else start.disabled=false;
-    }
-    frame=requestAnimationFrame(animate);
-  } catch {if(token===generation){loading.textContent="Không chạy được huấn luyện. Hãy thử lại.";start.disabled=false;}}
+    document.querySelector("#plot-key").replaceChildren(...data.labels.map((label,i)=>{
+      const el=document.createElement("span");el.style.setProperty("--class-color",colors[i]);el.textContent=label;return el;
+    }));
+    document.querySelector("#train-data").textContent="Kết quả sau huấn luyện · "+data.train+" mẫu gốc · "+data.fit_size+" dòng dùng để học.";
+    renderStep();panel.hidden=false;loading.textContent="";
+  }catch{if(token===generation)loading.textContent="Không chạy được huấn luyện. Hãy thử lại.";}
+  finally{if(token===generation)start.disabled=false;}
 };

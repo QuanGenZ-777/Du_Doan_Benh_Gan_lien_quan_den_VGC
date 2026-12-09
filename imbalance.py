@@ -1,5 +1,5 @@
-﻿"""Lệnh tương thích cho hướng dẫn cũ: python imbalance.py."""
-from hcv_ml.imbalance import main
+"""Kiểm tra phân bố nhãn trước khi cân nhắc lấy mẫu lại."""
+from hcv_ml.hcv_data import TARGET, read_data
 
 if __name__ == "__main__":
-    main()
+    print(read_data()[TARGET].value_counts().sort_index())

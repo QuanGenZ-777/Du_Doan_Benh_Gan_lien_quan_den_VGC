@@ -94,7 +94,8 @@ class LogisticOvR(Classifier):
 
 class RandomForest(Classifier):
     def __init__(self, n_estimators=50, max_depth=5, min_samples_leaf=1,
-                 min_samples_split=2, balanced=False, seed=42):
+                 min_samples_split=2, balanced=False, seed=42, max_features=None):
+        self.max_features = max_features
         self.n_estimators, self.max_depth = n_estimators, max_depth
         self.min_samples_leaf, self.min_samples_split = min_samples_leaf, min_samples_split
         self.balanced, self.seed = balanced, seed
@@ -110,7 +111,7 @@ class RandomForest(Classifier):
         right_n = n - left_n
         best_gain, best = 1e-12, None
         parent_purity = (counts**2).sum() / n**2
-        n_features = max(1, int(np.sqrt(self.width)))
+        n_features = self.max_features or max(1, int(np.sqrt(self.width)))
         for j in rng.choice(self.width, n_features, replace=False):
             order = np.argsort(X[:, j])
             values = X[order, j]
@@ -164,3 +165,5 @@ class RandomForest(Classifier):
 
 
 MODELS = {"knn": KNN, "logistic_regression": LogisticOvR, "random_forest": RandomForest}
+
+MODEL_NAMES = {"knn": "KNN", "logistic_regression": "Logistic Regression (OvR)", "random_forest": "Random Forest"}
